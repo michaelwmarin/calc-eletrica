@@ -62,7 +62,6 @@ export function ProjectReportActions({ projectId, nomeObra }: ProjectReportActio
   });
   const [observacoes, setObservacoes] = useState("");
   const [qdcLandscape, setQdcLandscape] = useState<QdcOrientation>("auto");
-  const [prefsLoaded, setPrefsLoaded] = useState(false);
 
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -117,48 +116,95 @@ export function ProjectReportActions({ projectId, nomeObra }: ProjectReportActio
     }
   }
 
+  function saveProjectPrefs(next: {
+    cliente: string;
+    observacoes: string;
+    qdcLandscape: QdcOrientation;
+  }) {
+    try {
+      window.localStorage.setItem(projectStorageKey, JSON.stringify(next));
+    } catch {
+      // Ignora indisponibilidade de localStorage
+    }
+  }
+
   useEffect(() => {
-    refreshStatus();
-    loadRtProfile();
+    let active = true;
+
+    async function loadInitial() {
+      const [logoRes, rtRes] = await Promise.allSettled([
+        apiFetch<LogoStatus>("/v1/profile/logo/status"),
+        apiFetch<RtProfile>("/v1/profile/rt"),
+      ]);
+      if (!active) return;
+
+      if (logoRes.status === "fulfilled") {
+        setStatus(logoRes.value);
+      }
+
+      if (rtRes.status === "fulfilled") {
+        const dbNome = rtRes.value.rt_nome ?? "";
+        const dbReg = rtRes.value.rt_registro ?? "";
+        setSavedRt({ rtNome: dbNome, rtRegistro: dbReg });
+
+        if (dbNome || dbReg) {
+          setRtNome(dbNome);
+          setRtRegistro(dbReg);
+        } else {
+          try {
+            const legacyRaw = window.localStorage.getItem(LEGACY_RT_STORAGE_KEY);
+            if (legacyRaw) {
+              const parsed = JSON.parse(legacyRaw) as { rtNome?: string; rtRegistro?: string };
+              if (parsed.rtNome || parsed.rtRegistro) {
+                setRtNome(parsed.rtNome ?? "");
+                setRtRegistro(parsed.rtRegistro ?? "");
+                setRtFeedback({
+                  kind: "info",
+                  text: 'Dados antigos encontrados neste navegador. Clique em "Salvar na conta" para sincronizar.',
+                });
+              }
+            }
+          } catch {
+            // Ignora indisponibilidade de localStorage
+          }
+        }
+      }
+    }
+
+    void loadInitial();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    try {
-      const savedProj = window.localStorage.getItem(projectStorageKey);
-      if (savedProj) {
-        const parsed = JSON.parse(savedProj) as {
-          cliente?: string;
-          observacoes?: string;
-          qdcLandscape?: QdcOrientation;
-        };
-        if (parsed.cliente) setCliente(parsed.cliente);
-        if (parsed.observacoes) setObservacoes(parsed.observacoes);
-        if (
-          parsed.qdcLandscape === "auto" ||
-          parsed.qdcLandscape === "always" ||
-          parsed.qdcLandscape === "never"
-        ) {
-          setQdcLandscape(parsed.qdcLandscape);
-        }
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const savedProj = window.localStorage.getItem(projectStorageKey);
+        const parsed = savedProj
+          ? (JSON.parse(savedProj) as {
+              cliente?: string;
+              observacoes?: string;
+              qdcLandscape?: QdcOrientation;
+            })
+          : {};
+        setCliente(parsed.cliente ?? "");
+        setObservacoes(parsed.observacoes ?? "");
+        setQdcLandscape(
+          parsed.qdcLandscape === "always" || parsed.qdcLandscape === "never"
+            ? parsed.qdcLandscape
+            : "auto"
+        );
+      } catch {
+        // Ignora indisponibilidade de localStorage
       }
-    } catch {
-      // Ignora indisponibilidade de localStorage
-    } finally {
-      setPrefsLoaded(true);
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [projectStorageKey]);
-
-  useEffect(() => {
-    if (!prefsLoaded) return;
-    try {
-      window.localStorage.setItem(
-        projectStorageKey,
-        JSON.stringify({ cliente, observacoes, qdcLandscape })
-      );
-    } catch {
-      // Ignora indisponibilidade de localStorage
-    }
-  }, [prefsLoaded, projectStorageKey, cliente, observacoes, qdcLandscape]);
 
   useEffect(() => {
     if (!toast) return;
@@ -606,7 +652,7 @@ export function ProjectReportActions({ projectId, nomeObra }: ProjectReportActio
                   type="text"
                   maxLength={120}
                   value={cliente}
-                  onChange={(e) => setCliente(e.target.value)}
+                  onChange={(e) => { const v = e.target.value; setCliente(v); saveProjectPrefs({ cliente: v, observacoes, qdcLandscape }); }}
                   placeholder="ex: João da Silva / Condomínio Solar"
                   className="mt-1 h-[36px] w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 text-xs text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
                 />
@@ -616,7 +662,7 @@ export function ProjectReportActions({ projectId, nomeObra }: ProjectReportActio
                 Página do diagrama QDC
                 <select
                   value={qdcLandscape}
-                  onChange={(e) => setQdcLandscape(e.target.value as QdcOrientation)}
+                  onChange={(e) => { const v = e.target.value as QdcOrientation; setQdcLandscape(v); saveProjectPrefs({ cliente, observacoes, qdcLandscape: v }); }}
                   className="mt-1 h-[36px] w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
                 >
                   <option value="auto">Automático (paisagem a partir de 36 módulos DIN)</option>
@@ -636,7 +682,7 @@ export function ProjectReportActions({ projectId, nomeObra }: ProjectReportActio
                   rows={3}
                   maxLength={800}
                   value={observacoes}
-                  onChange={(e) => setObservacoes(e.target.value)}
+                  onChange={(e) => { const v = e.target.value; setObservacoes(v); saveProjectPrefs({ cliente, observacoes: v, qdcLandscape }); }}
                   placeholder="Notas sobre aterramento, eletrodutos, padrão da concessionária..."
                   className="mt-1 w-full resize-none rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
                 />
