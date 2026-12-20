@@ -15,6 +15,7 @@ export default function DiagramasPage() {
   const [selectedCategory, setSelectedCategory] = useState<"all" | DiagramCategory>("all");
   const [search, setSearch] = useState("");
   const [activeDiagram, setActiveDiagram] = useState<WiringDiagram | null>(null);
+  const [viewMode, setViewMode] = useState<"realistic" | "schematic">("realistic");
 
   const filteredDiagrams = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -88,7 +89,13 @@ export default function DiagramasPage() {
             {filteredDiagrams.length} de 30 esquemas
             {selectedCategory !== "all" ? " na categoria selecionada" : ""}
           </p>
-          {search.trim() && <p className="text-xs text-sky-300">Filtro: {search.trim()}</p>}
+          <div className="no-print flex items-center gap-2">
+            {search.trim() && <p className="hidden text-xs text-sky-300 sm:block">Filtro: {search.trim()}</p>}
+            <div className="flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+              <button type="button" onClick={() => setViewMode("realistic")} className={`h-[38px] rounded-md px-3 text-xs ${viewMode==="realistic"?"bg-sky-500 text-slate-950":"text-slate-300"}`}>Vista Realista (QDC)</button>
+              <button type="button" onClick={() => setViewMode("schematic")} className={`h-[38px] rounded-md px-3 text-xs ${viewMode==="schematic"?"bg-sky-500 text-slate-950":"text-slate-300"}`}>Esquemático</button>
+            </div>
+          </div>
         </div>
 
         {/* Legenda de símbolos */}
@@ -127,7 +134,7 @@ export default function DiagramasPage() {
                 </div>
                 <h3 className="text-base font-semibold text-white">{diagram.title}</h3>
                 <p className="text-sm text-slate-300">{diagram.summary}</p>
-                <MultifilarSvg variant={diagram.svgVariant} />
+                <MultifilarSvg variant={diagram.svgVariant} realistic={viewMode==="realistic"} title={diagram.title} />
                 <div className="flex flex-wrap gap-1.5">
                   {diagram.tags.map((tag) => (
                     <span
@@ -188,7 +195,7 @@ export default function DiagramasPage() {
               </div>
             </div>
 
-            <MultifilarSvg variant={activeDiagram.svgVariant} />
+            <MultifilarSvg variant={activeDiagram.svgVariant} realistic={viewMode==="realistic"} title={activeDiagram.title} />
 
             <div className="grid gap-3 md:grid-cols-2">
               <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5">

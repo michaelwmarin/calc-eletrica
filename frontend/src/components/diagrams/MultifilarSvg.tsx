@@ -1,10 +1,13 @@
 "use client";
 
 import type { WiringDiagram } from "@/data/diagrams";
+import { QdcRealisticSvg } from "./QdcRealisticSvg";
 
 interface MultifilarSvgProps {
   variant: WiringDiagram["svgVariant"];
   className?: string;
+  realistic?: boolean;
+  title?: string;
 }
 
 const PHASE_COLORS = ["#ef4444", "#eab308", "#60a5fa"];
@@ -62,7 +65,8 @@ const TONES = {
   green: { fill:"#052e16", stroke:"#22c55e", text:"#bbf7d0" },
 };
 
-export function MultifilarSvg({ variant, className = "" }: MultifilarSvgProps) {
+export function MultifilarSvg({ variant, className = "", realistic = false, title = "" }: MultifilarSvgProps) {
+  if (realistic) return <QdcRealisticSvg variant={variant} title={title} className={className} />;
   const config = VARIANT_CONFIG[variant];
   const tone = TONES[config.tone];
   const phaseYs = Array.from({ length: config.phases }, (_, index) => 52 + index * 22);
