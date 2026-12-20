@@ -27,6 +27,7 @@ CalcElétrica é uma aplicação web para dimensionamento elétrico residencial 
 | Proxy | Nginx 1.27 com TLS |
 | PDF | ReportLab |
 | Imagens | Pillow |
+| Mobile | Capacitor 9 (base Android/iOS) |
 | Infraestrutura | Docker Compose |
 
 Estrutura resumida:
@@ -36,6 +37,7 @@ calc-eletrica/
 ├── backend/app/       API, modelos, schemas e serviços
 ├── backend/tests/     testes pytest
 ├── frontend/src/      páginas e componentes Next.js
+├── frontend/capacitor.config.ts  configuração Capacitor
 ├── infra/nginx/       configuração do proxy e TLS
 ├── scripts/           backup, restore e auditoria
 ├── backups/           artefatos de backup
@@ -72,7 +74,7 @@ openssl rand -hex 32
 - `REDIS_PASSWORD`, exigida pelo comando Redis do Compose;
 - `REDIS_URL`, com credencial compatível com a configuração do Redis.
 
-O `.env.example` atual é um ponto de partida e pode não conter todas as variáveis usadas pelo Compose no seu ambiente. Não versione `.env`, senhas, chaves privadas ou certificados.
+O Compose referencia `REDIS_PASSWORD`, mas o `.env.example` atual não declara essa variável e usa `REDIS_URL` sem senha. Antes de subir, adicione `REDIS_PASSWORD` ao ambiente e alinhe `REDIS_URL` à mesma credencial. O `.env.example` também pode não conter todas as variáveis usadas em um ambiente real. Não versione `.env`, senhas, chaves privadas ou certificados.
 
 Exemplo de URL Redis com autenticação (ajuste ao secret configurado):
 
@@ -145,6 +147,21 @@ npm run dev
 Interface de desenvolvimento: `http://localhost:3000` por padrão.
 
 O frontend da aplicação usa `/api` como base da API e espera o proxy de desenvolvimento ou produção.
+
+### Mobile com Capacitor
+
+O repositório possui a base Capacitor 9 em [frontend/capacitor.config.ts](frontend/capacitor.config.ts). Atualmente `server.url` aponta para `https://app.exemplo.local`; portanto, a configuração carrega a aplicação remota pelo servidor HTTPS, mantendo cookies de sessão e CSRF same-origin pelo Nginx.
+
+Neste modo não há um bundle estático gerado pelo Next.js para empacotamento. Para adicionar plataformas e sincronizar a configuração instalada:
+
+```bash
+cd frontend
+npx cap add android
+npx cap sync android
+npx cap open android
+```
+
+Substitua `android` por `ios` quando estiver em ambiente compatível. Ajuste `appId`, `appName` e `server.url` antes de publicar; para Android/iOS em produção, valide também certificados, hosts permitidos, cookies, WebView e a política de origem da aplicação.
 
 ## Testes e qualidade
 

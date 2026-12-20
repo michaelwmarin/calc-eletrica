@@ -1,11 +1,16 @@
 # CalcElétrica — Briefing Técnico e Operacional
 
-> Atualizado em: 2026-12-19 (America/Sao_Paulo)  
+> Atualizado em: 2026-12-19 (America/Sao_Paulo)
+>
 > Repositório local: `~/projetos/calc-eletrica` (WSL2 `MICHAEL-NOT`)
+>
+> Branch: `main`; remoto: `https://github.com/michaelwmarin/calc-eletrica.git`; licença: MIT
 
 ## 1. Visão Geral
 
 **CalcElétrica** é uma plataforma web para eletricistas e projetistas realizarem dimensionamento elétrico conforme referência **ABNT NBR 5410** (cobre PVC 70 °C, método B1, queda de tensão terminal máxima de 4%), com geração de lista de materiais por cor, equilíbrio de fases, diagrama esquemático do QDC em trilho DIN e exportação de memorial técnico em PDF com identidade visual própria.
+
+O repositório público está configurado com licença MIT. Domínios e identificadores de exemplo estão sanitizados: Nginx/Capacitor usam `app.exemplo.local` e o `appId` Capacitor é `com.exemplo.calceletrica`. O briefing não registra segredos, credenciais ou dados pessoais.
 
 ## 2. Stack e Arquitetura
 
@@ -14,16 +19,20 @@
 | Proxy / TLS | Nginx `1.27.5` (Alpine) | Terminação HTTPS (`https://localhost`, `https://app.exemplo.local`), proxy `/api` → `backend` e repasse de IP |
 | Backend | Python `3.12.16` (`python:3.12-slim`), FastAPI, SQLAlchemy async, Pydantic | ReportLab (PDF A4 retrato/paisagem) e Pillow (normalização de logo) |
 | Frontend | Node `22` (`node:22-alpine`), Next.js, TypeScript, Tailwind CSS | Tema dark padronizado (`slate-950` / `slate-900/95`), ícones SVG vetoriais (sem emojis), controles `h-[38px]` |
+| Mobile | Capacitor 9 | Base Android/iOS; modo atual carrega `https://app.exemplo.local` em `server.url`; `appId=com.exemplo.calceletrica` |
 | Banco | PostgreSQL (`calc_eletrica`, serviço `postgres`) | Usuário `calc_app_user` (variáveis no `.env`) |
 | Cache / Limites | Redis (serviço `redis`) | *Rate limiting* com suporte a `fail_open` e `fail_closed` |
 | Volumes | `calc-eletrica_logos_data` → `/app/data/logos` | `LOGOS_DIR=/app/data/logos`; imagens `user_<hash>.png` com permissão `600` |
-| Testes | `pytest` (`9.2.0`) via imagem `calc-eletrica-backend:test` | **36 testes aprovados** |
+| Testes | `pytest` via imagem `calc-eletrica-backend:test` | Suíte backend com **36 testes** |
+| Qualidade | `scripts/check.sh` e GitHub Actions | `check.sh --fast` executa frontend + backend e omite o build Docker; sem `--fast`, inclui build Docker Compose. GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest e Docker build |
 
 ### Particularidades do Ambiente WSL
 
 - `python3` **não** está instalado no host WSL — validações de sintaxe e `pytest` rodam dentro do container Docker (`docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test ...`).
 - `node` está disponível no host WSL (usado para patches rápidos).
 - Containers do Compose: `postgres`, `redis`, `backend`, `frontend` e `nginx`.
+- Após alterações em código, o fluxo local registrado é `docker compose build backend frontend`, `docker compose up -d --force-recreate backend frontend` e `docker compose restart nginx`.
+- Após edições diretas no GitHub, sincronizar o ambiente antes de trabalhar novamente com `git pull --rebase origin main`.
 - Variáveis sensíveis ficam apenas em `.env` (não versionar nem exibir valores em logs ou comandos).
 
 ## 3. Estrutura Principal
@@ -83,7 +92,7 @@ calc-eletrica/
 
 | Método e Rota | Proteção | Função |
 | --- | --- | --- |
-| `POST /v1/auth/login` · `POST /v1/auth/logout` · `GET /v1/auth/me` | Sessão / CSRF | Autenticação e perfil atual |
+| `POST /v1/auth/register` · `POST /v1/auth/login` · `POST /v1/auth/logout` · `GET /v1/auth/me` | Sessão / CSRF | Cadastro, autenticação e perfil atual |
 | `GET /v1/profile/logo/status` · `GET /v1/profile/logo` | Auth (`401`) | Status e imagem da logo do usuário |
 | `POST /v1/profile/logo` · `DELETE /v1/profile/logo` | Auth + CSRF (`403`) | Upload (PNG/JPEG/WebP até 2 MB → PNG RGB ≤ 800×320) e remoção |
 | `GET /v1/profile/rt` · `PUT /v1/profile/rt` | Auth / CSRF | Leitura e gravação de `rt_nome` e `rt_registro` no PostgreSQL |
@@ -95,36 +104,58 @@ calc-eletrica/
 | `GET /v1/projects/{id}/calculate` | Auth | Retorno completo de dimensionamento, equilíbrio, QDC e materiais |
 | `GET /v1/projects/{id}/pdf` · `POST /v1/projects/{id}/pdf` | Auth / CSRF | Geração do PDF com logo, RT (fallback do banco via `model_fields_set`), cliente, observações e `qdc_landscape` (`auto` / `always` / `never`) |
 
-## 6. Funcionalidades Concluídas e Validadas (lint, tsc, pytest e build verdes)
+## 6. Funcionalidades Concluídas e Validadas
 
 * **Segurança e auditoria**: cookies de sessão + `csrf_token` / `X-CSRF-Token`, *rate limit* no Redis, `ALLOWED_ORIGINS` em HTTPS e auditoria JSON estruturada (`calceletrica.audit`) com `actor_email_hash` e mascaramento de segredos.
 * **Motor NBR 5410**: cálculo de circuitos, condutor PE (Tabela 58 incluindo >35 mm²), proteção geral (DG, IDR, DPS, quadro DIN e reserva mínima item 6.5.4.7), cabo de entrada manual ou automático, equilíbrio R/S/T e lista de cabos por cor (+10% sobra técnica).
 * **Relatório PDF + logo + RT sincronizado**: escape XML (simples e multilinhas), emblema vetorial padrão quando sem logo, logo personalizada em fundo branco, linha de assinatura RT, anexo automático em A4 paisagem a partir de 36 módulos DIN e migração assistida de RT legado do `localStorage`.
 * **Obras-modelo (127/220 V)**: Apartamento 2 Quartos (`apto-2q`, 8 circuitos, bifásico), Casa Média 3 Quartos (`casa-3q`, 10 circuitos, trifásico) e Loja / Sala Comercial (`loja-comercial`, 8 circuitos, trifásico), com modal para renomear antes de abrir.
 * **Interface padronizada**: Landing Page, Login/Cadastro, Dashboard (KPIs, busca, exclusão confirmada) e página da obra.
-* **Backup unificado e restore validados**: `scripts/backup_db.sh` (`umask 077`, retenção padrão 14 dias via `BACKUP_RETENTION_DAYS`, agendado no `cron` às `03:00`) gera par `calceletrica_<STAMP>.dump` (`pg_dump --format=custom`, validado com `pg_restore --list`) + `logos_<STAMP>.tar.gz` (montagem `:ro` de `calc-eletrica_logos_data`, `--network none`, validado com `tar -tzf`) + arquivos `.sha256`. Último par validado em restore isolado (já contendo `rt_nome`/`rt_registro` e hash idêntico da logo): `calceletrica_20261220_005421.dump` e `logos_20261220_005421.tar.gz`.
+* **Correções React registradas**: os fluxos anteriores que acionavam `react-hooks/set-state-in-effect` foram corrigidos em `frontend/src/app/login/page.tsx`, `frontend/src/app/projeto/[id]/page.tsx` e `frontend/src/components/ProjectReportActions.tsx`, mantendo o estado derivado da URL ou o carregamento assíncrono nos caminhos correspondentes.
+* **Pipeline**: `./scripts/check.sh` valida frontend (ESLint + TSC) e backend (pytest em imagem Docker); com `--fast`, pula o build Docker Compose. GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest (36 testes) e Docker build dos serviços. A suíte/CI verde deve ser confirmada na execução do workflow ou no ambiente local correspondente.
+* **Mobile**: base Capacitor 9 presente em `frontend/capacitor.config.ts`, com `appId=com.exemplo.calceletrica`, `appName=CalcElétrica` e carregamento remoto HTTPS do domínio sanitizado `app.exemplo.local`.
+* **Backup unificado**: `scripts/backup_db.sh` (`umask 077`, retenção padrão por `BACKUP_RETENTION_DAYS`) gera dump PostgreSQL custom, valida catálogo com `pg_restore --list`, gera arquivo tar.gz do volume de logos em container `--network none`, valida o tar, cria hashes SHA-256 e aplica retenção.
 
 ## 7. Comandos Úteis
 
 ```bash
+# Pipeline completo (frontend + backend + build Docker Compose)
+./scripts/check.sh
+
+# Pipeline rápido (frontend + backend, sem build Docker Compose)
+./scripts/check.sh --fast
+
 # Build e subida após alterações em código
-docker compose build backend frontend && \
-docker compose up -d --force-recreate backend frontend && \
+docker compose build backend frontend
+docker compose up -d --force-recreate backend frontend
 docker compose restart nginx
 
-# Executar suíte completa de testes (36 testes)
-docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test python -m pytest -v
+# Sincronizar edições feitas diretamente no GitHub
+git pull --rebase origin main
 
-# Checar sintaxe Python sem python3 no host
-docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test python -c \
-  "import ast, pathlib; ast.parse(pathlib.Path('app/services/pdf_report.py').read_text(encoding='utf-8')); print('OK')"
+# Executar suíte backend no container (WSL2 sem python3 no host)
+docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test python -m pytest -v
 
 # Executar backup unificado manualmente
 ./scripts/backup_db.sh && ls -lh backups/
-
-# Conferir colunas RT e logs de auditoria
-docker compose exec -T postgres psql -U calc_app_user -d calc_eletrica -c \
-  "SELECT column_name, data_type FROM information_schema.columns WHERE table_name='users' AND column_name IN ('rt_nome','rt_registro');"
-docker compose logs --tail=30 backend | grep -E "profile\.|project\."
-
 ```
+
+## 8. Roadmap / Pendências
+
+- Confirmar status verde do pipeline local e do GitHub Actions em um run atualizado; o briefing não substitui a evidência do workflow.
+- Provisionar e validar nativamente plataformas Android/iOS quando houver requisitos de publicação; atualmente há apenas a base/configuração Capacitor.
+- Validar alinhação real de `REDIS_PASSWORD` e `REDIS_URL` no ambiente utilizado pelo Compose.
+- Avaliar bundle estático/offline do Next.js antes de remover `server.url` do Capacitor; o modo atual depende do servidor HTTPS remoto.
+- Manter revisão normativa elétrica por profissional habilitado; testes técnicos não garantem conformidade integral da aplicação ou de projetos reais.
+- Confirmar licenças, certificados e domínios reais somente em ambientes privados/deploy, sem registrar esses dados no repositório sanitizado.
+
+## 9. Convenções para Próximas Alterações
+
+- Não commitar `.env`, chaves, certificados privados, credenciais, dumps com dados reais ou artefatos pessoais.
+- Usar domínio de exemplo e appId sanitizado em documentação, exemplos e arquivos versionados.
+- Atualizar este briefing quando arquitetura, rotas, scripts ou estado de validação mudarem.
+- No WSL2 `MICHAEL-NOT`, executar validações Python pelo container Docker, pois não há `python3` garantido no host.
+- Após alterar código/container, validar com `./scripts/check.sh` quando aplicável e executar o ciclo de build/recreate/restart descrito na seção 7.
+- Antes de novas alterações locais após edição no GitHub, usar `git pull --rebase origin main`.
+- Antes de commit, revisar `git diff`, `git diff --check` e `git status`; não assumir CI verde sem evidência do workflow.
+- Manter mudanças focadas e atualizar README, briefing e workflow juntos quando um requisito de operação mudar.
