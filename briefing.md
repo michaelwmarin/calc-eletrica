@@ -11,7 +11,7 @@
 
 | Camada | Tecnologia | Observações |
 | --- | --- | --- |
-| Proxy / TLS | Nginx `1.27.5` (Alpine) | Terminação HTTPS (`https://localhost`, `https://mmking.com.br`), proxy `/api` → `backend` e repasse de IP |
+| Proxy / TLS | Nginx `1.27.5` (Alpine) | Terminação HTTPS (`https://localhost`, `https://app.exemplo.local`), proxy `/api` → `backend` e repasse de IP |
 | Backend | Python `3.12.16` (`python:3.12-slim`), FastAPI, SQLAlchemy async, Pydantic | ReportLab (PDF A4 retrato/paisagem) e Pillow (normalização de logo) |
 | Frontend | Node `22` (`node:22-alpine`), Next.js, TypeScript, Tailwind CSS | Tema dark padronizado (`slate-950` / `slate-900/95`), ícones SVG vetoriais (sem emojis), controles `h-[38px]` |
 | Banco | PostgreSQL (`calc_eletrica`, serviço `postgres`) | Usuário `calc_app_user` (variáveis no `.env`) |

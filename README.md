@@ -49,7 +49,7 @@ calc-eletrica/
 - Docker Engine e Docker Compose.
 - Certificados TLS em `infra/certs/` para o Nginx usar os nomes configurados.
 - Para desenvolvimento local sem Docker: Python 3.12+, Node.js 22+ e PostgreSQL/Redis acessíveis.
-- A configuração padrão espera o domínio `mmking.com.br` no Nginx. Ajuste `server_name`, certificados e hosts para outro ambiente.
+- A configuração padrão espera o domínio `app.exemplo.local` no Nginx. Ajuste `server_name`, certificados e hosts para outro ambiente.
 
 ## Configuração
 
@@ -97,8 +97,8 @@ docker compose up -d
 
 O projeto publicado expõe:
 
-- HTTP: `http://localhost` e `http://mmking.com.br` (redirecionamento HTTPS);
-- HTTPS: `https://localhost`/`https://mmking.com.br`, conforme certificados e configuração local;
+- HTTP: `http://localhost` e `http://app.exemplo.local` (redirecionamento HTTPS);
+- HTTPS: `https://localhost`/`https://app.exemplo.local`, conforme certificados e configuração local;
 - API pelo proxy: `/api/`;
 - Health check backend pelo proxy: `/api/health`.
 
