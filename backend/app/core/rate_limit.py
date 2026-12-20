@@ -239,3 +239,16 @@ async def enforce_register_rate_limit(request: Request, email: str | None = None
         identifier=email,
         account_limit=limit,
     )
+
+
+async def enforce_profile_password_rate_limit(request: Request, user_id: str) -> None:
+    limit = _env_int("RATE_LIMIT_PROFILE_PASSWORD_MAX", 5)
+    window_s = _env_int("RATE_LIMIT_PROFILE_PASSWORD_WINDOW_S", 900)
+    await rate_limiter.enforce(
+        request,
+        "profile_password",
+        limit=limit,
+        window_seconds=window_s,
+        identifier=user_id,
+        account_limit=limit,
+    )

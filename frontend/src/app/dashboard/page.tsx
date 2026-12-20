@@ -302,6 +302,16 @@ export default function DashboardPage() {
 
           <div className="flex items-center gap-3">
             <Link
+              href="/perfil"
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/95 px-3 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800 hover:text-white"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 21a8 8 0 0 0-16 0" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <span className="hidden sm:inline">Minha Conta</span>
+            </Link>
+            <Link
               href="/diagramas"
               className="inline-flex h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/95 px-3 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800 hover:text-white"
             >
