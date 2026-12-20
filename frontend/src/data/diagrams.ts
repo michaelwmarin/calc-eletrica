@@ -1,10 +1,4 @@
-export type DiagramCategory =
-  | "alimentacao"
-  | "disjuntores"
-  | "dr"
-  | "dps"
-  | "subquadros"
-  | "reforma";
+export type DiagramCategory = "alimentacao" | "disjuntores" | "dr" | "dps" | "subquadros" | "reforma";
 
 export interface DiagramSymbolLegend {
   code: string;
@@ -13,22 +7,12 @@ export interface DiagramSymbolLegend {
 }
 
 export type DiagramVariant =
-  | "mono-fnpe"
-  | "bi-fnpe"
-  | "tri-fnpe"
-  | "geral-barramentos"
-  | "pente-bifasico"
-  | "pente-trifasico"
-  | "dr-bipolar"
-  | "dr-tetrapolar"
-  | "dr-grupos"
-  | "dr-individual"
-  | "dps-mono"
-  | "dps-bi"
-  | "dps-tri"
-  | "subquadro"
-  | "reforma-dr-dps"
-  | "reforma-circuitos";
+  | "d01" | "d02" | "d03" | "d04" | "d05"
+  | "d06" | "d07" | "d08" | "d09" | "d10"
+  | "d11" | "d12" | "d13" | "d14" | "d15"
+  | "d16" | "d17" | "d18" | "d19" | "d20"
+  | "d21" | "d22" | "d23" | "d24" | "d25"
+  | "d26" | "d27" | "d28" | "d29" | "d30";
 
 export interface WiringDiagram {
   id: string;
@@ -63,229 +47,47 @@ export const DIAGRAM_LEGEND: DiagramSymbolLegend[] = [
   { code: "DPS", label: "Proteção contra surtos", color: "#fb7185" },
 ];
 
-export const WIRING_DIAGRAMS: WiringDiagram[] = [
-  {
-    id: "alimentacao-monofasica",
-    code: "01/16",
-    title: "Alimentação monofásica — F+N+PE",
-    category: "alimentacao",
-    categoryLabel: "Alimentação",
-    system: "Monofásico",
-    tags: ["F+N+PE", "Entrada", "Barramentos"],
-    summary: "Entrada monofásica típica com fase protegida no geral, neutro e PE em barramentos separados.",
-    whenToUse: "Novos quadros monofásicos ou conferência de instalações com três condutores de entrada.",
-    howItWorks: "A fase atravessa a proteção geral e alimenta os circuitos; neutro e PE seguem seus barramentos próprios.",
-    checklist: ["Confirmar identificação e seção dos condutores de entrada.", "Conferir se neutro e PE estão separados no QDC conforme a condição de aterramento.", "Verificar aperto dos barramentos e identificação dos circuitos antes da energização."],
-    svgVariant: "mono-fnpe",
-  },
-  {
-    id: "alimentacao-bifasica",
-    code: "02/16",
-    title: "Alimentação bifásica — 2F+N+PE",
-    category: "alimentacao",
-    categoryLabel: "Alimentação",
-    system: "Bifásico",
-    tags: ["2F+N+PE", "230/127 V", "Entrada"],
-    summary: "Entrada com duas fases, neutro e PE, reservada ao sistema e tensões efetivamente disponíveis.",
-    whenToUse: "Atendimentos bifásicos e quadros que distribuem cargas entre duas fases.",
-    howItWorks: "As duas fases alimentam circuitos monofásicos adequadamente distribuídos; neutro e PE permanecem separados.",
-    checklist: ["Confirmar tensões fase-fase e fase-neutro com o responsável pela ligação.", "Distribuir cargas e verificar equilíbrio das fases.", "Usar chave de fase comum ou proteção adequada aos polos instalados."],
-    svgVariant: "bi-fnpe",
-  },
-  {
-    id: "alimentacao-trifasica",
-    code: "03/16",
-    title: "Alimentação trifásica — 3F+N+PE",
-    category: "alimentacao",
-    categoryLabel: "Alimentação",
-    system: "Trifásico",
-    tags: ["3F+N+PE", "Equilíbrio", "Entrada"],
-    summary: "Entrada trifásica com três fases distintas, neutro e PE para distribuição equilibrada.",
-    whenToUse: "Quadros trifásicos, cargas polifásicas e circuitos monofásicos distribuídos nas fases.",
-    howItWorks: "Os condutores R/S/T passam pela proteção geral e alimentam os dispositivos terminais conforme o esquema de distribuição.",
-    checklist: ["Medir tensões entre fases e cada fase/neutro.", "Somar cargas por fase e verificar desequilíbrio aceitável.", "Identificar fases na origem, no quadro e ao longo dos circuitos."],
-    svgVariant: "tri-fnpe",
-  },
-  {
-    id: "geral-barramentos",
-    code: "04/16",
-    title: "Disjuntor geral e barramentos do QDC",
-    category: "disjuntores",
-    categoryLabel: "Disjuntores e distribuição",
-    system: "Multissistema",
-    tags: ["Disjuntor geral", "Barramentos", "N/PE"],
-    summary: "Proteção geral à entrada e terminais distintos para neutro e condutor de proteção.",
-    whenToUse: "Composição básica de quadros novos ou conferência da segregação de barramentos.",
-    howItWorks: "A proteção geral secciona as fases antes da distribuição; neutro e PE são aterrado e identificado conforme o esquema da instalação.",
-    checklist: ["Confirmar capacidade do barramento para condutores e aperto.", "Separar claramente barramento N e barramento PE.", "Etiquetar alimentação, geral e circuitos derivados."],
-    svgVariant: "geral-barramentos",
-  },
-  {
-    id: "pente-bifasico",
-    code: "05/16",
-    title: "Pente de distribuição bifásico",
-    category: "disjuntores",
-    categoryLabel: "Disjuntores e distribuição",
-    system: "Bifásico",
-    tags: ["Pente", "2F", "Distribuição"],
-    summary: "Distribuição bifásica em pente próprio, com fases alternadas ou agrupadas conforme o projeto.",
-    whenToUse: "Quadros bifásicos com múltiplos polos monopolares em trilho DIN.",
-    howItWorks: "Os pentes alimentam os disjuntores terminais; cada fase deve seguir a marcação e o corte adotado no projeto.",
-    checklist: ["Usar pentes compatíveis com polos e capacidade dos dispositivos.", "Evitar pontes improvisadas fora da seção prevista.", "Checar fases e neutros antes de instalar tampas ou energizar."],
-    svgVariant: "pente-bifasico",
-  },
-  {
-    id: "pente-trifasico",
-    code: "06/16",
-    title: "Pente de distribuição trifásico",
-    category: "disjuntores",
-    categoryLabel: "Disjuntores e distribuição",
-    system: "Trifásico",
-    tags: ["Pente", "3F", "Distribuição"],
-    summary: "Pente trifásico e neutro associados à distribuição de circuitos por trilho DIN.",
-    whenToUse: "QDC trifásico com múltiplos disjuntores e alimentação equilibrada.",
-    howItWorks: "Cada seção do pente entrega uma fase aos terminais correspondentes; neutro segue barramento próprio.",
-    checklist: ["Confirmar sequência R/S/T e a identificação das seções do pente.", "Verificar compatibilidade do pente com os disjuntores.", "Balancear cargas monofásicas sem misturar fases indevidamente."],
-    svgVariant: "pente-trifasico",
-  },
-  {
-    id: "dr-geral-bipolar",
-    code: "07/16",
-    title: "DR geral bipolar",
-    category: "dr",
-    categoryLabel: "DR",
-    system: "Monofásico",
-    tags: ["DR", "Bipolar", "30 mA"],
-    summary: "DR bipolar geral em alimentação monofásica protegendo os circuitos a jusante.",
-    whenToUse: "Proteção diferencial geral de quadros monofásicos ou circuitos que exigem coordenação específica.",
-    howItWorks: "Fase e neutro passam pelo sensor residual; uma diferença de corrente adequada provoca desarme.",
-    checklist: ["Ligar neutro protegido após o DR.", "Não carregar o PE pelo neutro ou DR.", "Testar o mecanismo de teste e verificar compatibilidade de corrente e sensibilidade."],
-    svgVariant: "dr-bipolar",
-  },
-  {
-    id: "dr-geral-tetrapolar",
-    code: "08/16",
-    title: "DR geral tetrapolar",
-    category: "dr",
-    categoryLabel: "DR",
-    system: "Trifásico",
-    tags: ["DR", "Tetrapolar", "4P"],
-    summary: "DR tetrapolar para sistemas trifásicos com neutro, protegendo fases e neutro no mesmo sensor.",
-    whenToUse: "Proteção diferencial residual geral em quadros trifásicos quando prevista pelo projeto.",
-    howItWorks: "Os três condutores de fase e o neutro atravessam o DR; fuga diferencial faz o dispositivo desarmar.",
-    checklist: ["Confirmar neutro e aterramento compatíveis com o esquema adotado.", "Verificar que o PE não passa pelo sensor.", "Dimensionar coordenação com dispositivos a montante e condicionamento das cargas."],
-    svgVariant: "dr-tetrapolar",
-  },
-  {
-    id: "dr-por-grupos",
-    code: "09/16",
-    title: "DR por grupos de circuitos",
-    category: "dr",
-    categoryLabel: "DR",
-    system: "Multissistema",
-    tags: ["DR", "Grupos", "Seletividade"],
-    summary: "Divisão da carga protegida em grupos com DR próprios, evitando o desarme integral de todos os circuitos.",
-    whenToUse: "Distribuições em que circuitos podem ser segregados por função ou local.",
-    howItWorks: "Cada saída de DR protege os circuitos de seu grupo e possui neutro individual a partir da saída do dispositivo.",
-    checklist: ["Não misturar neutros de grupos protegidos por DR diferentes.", "Identificar claramente origem e destino de cada neutro.", "Evitar neutralização indevida entre grupos e verificar seletividade."],
-    svgVariant: "dr-grupos",
-  },
-  {
-    id: "dr-individual",
-    code: "10/16",
-    title: "Proteção diferencial residual individual",
-    category: "dr",
-    categoryLabel: "DR",
-    system: "Monofásico",
-    tags: ["DR", "Individual", "Circuito"],
-    summary: "DR dedicado a um circuito específico, normalmente próximo à carga que exige proteção diferencial.",
-    whenToUse: "Tomadas de áreas específicas ou circuitos que precisam de proteção dedicada.",
-    howItWorks: "Fase e neutro do circuito passam pelo DR individual, que atua diante de corrente residual.",
-    checklist: ["Usar DR compatível com o disjuntor e a carga.", "Manter neutro do circuito associado ao seu próprio DR.", "Identificar o circuito e executar teste funcional antes da energização."],
-    svgVariant: "dr-individual",
-  },
-  {
-    id: "dps-monofasico",
-    code: "11/16",
-    title: "DPS monofásico",
-    category: "dps",
-    categoryLabel: "DPS",
-    system: "Monofásico",
-    tags: ["DPS", "Surtos", "PE"],
-    summary: "Proteção contra surtos monofásica ligada em paralelo entre fase/neutro e PE.",
-    whenToUse: "Quadros com necessidade de proteção coordenada contra sobretensões transitórias.",
-    howItWorks: "Em condições normais permanece em alta impedância e conduz ao PE diante de sobretensão.",
-    checklist: ["Confirmar Uc e características do DPS para a rede.", "Usar condutores curtos e retilíneos até o PE.", "Verificar proteção de retaguarda e indicação de estado."],
-    svgVariant: "dps-mono",
-  },
-  {
-    id: "dps-bifasico",
-    code: "12/16",
-    title: "DPS bifásico",
-    category: "dps",
-    categoryLabel: "DPS",
-    system: "Bifásico",
-    tags: ["DPS", "2F", "PE"],
-    summary: "DPS bifásico com derivação das duas fases para o barramento de PE.",
-    whenToUse: "Quadros bifásicos com proteção contra surtos em ambas as fases.",
-    howItWorks: "As fases são monitoradas por módulos adequados e eventuais sobretensões são desviadas ao PE.",
-    checklist: ["Confirmar configuração bifásica do produto e tensões nominal/contínua.", "Manter condutores de proteção curtos e dimensionados.", "Coordenação com dispositivos de retaguarda conforme projeto."],
-    svgVariant: "dps-bi",
-  },
-  {
-    id: "dps-trifasico",
-    code: "13/16",
-    title: "DPS trifásico coordenado com DR e PE",
-    category: "dps",
-    categoryLabel: "DPS",
-    system: "Trifásico",
-    tags: ["DPS", "DR", "Barramento PE"],
-    summary: "Proteção contra surtos trifásica coordenada com DR geral e barramento PE.",
-    whenToUse: "Quadros trifásicos sujeitos a sobretensões e que exigem proteção diferencial coordenada.",
-    howItWorks: "DPS desvia surtos ao PE; DR monitora correntes residuais dos circuitos protegidos a jusante.",
-    checklist: ["Verificar coordenação DPS/retaguarda e impedância de ligação.", "Garantir barramento PE contínuo e identificado.", "Confirmar polaridade/ordem das fases e teste do DR."],
-    svgVariant: "dps-tri",
-  },
-  {
-    id: "subquadro-alimentacao",
-    code: "14/16",
-    title: "Subquadro alimentado por disjuntor dedicado",
-    category: "subquadros",
-    categoryLabel: "Subquadros",
-    system: "Multissistema",
-    tags: ["QDC secundário", "Proteção dedicada", "PE contínuo"],
-    summary: "Alimentação de quadro secundário pelo geral com proteção dedicada e PE contínuo.",
-    whenToUse: "Edículas, anexos e áreas com um quadro secundário próprio.",
-    howItWorks: "O alimentador protegido sai do quadro principal e entrega fases, neutro e PE ao secundário.",
-    checklist: ["Validar seção e queda de tensão do alimentador.", "Manter PE contínuo e conexões verificadas.", "Identificar quadro de origem e secundário no diagrama da obra."],
-    svgVariant: "subquadro",
-  },
-  {
-    id: "reforma-dr-dps",
-    code: "15/16",
-    title: "Inclusão de DR e DPS em quadro existente",
-    category: "reforma",
-    categoryLabel: "Reforma e ampliação",
-    system: "Multissistema",
-    tags: ["Reforma", "DR", "DPS"],
-    summary: "Adição planejada de DR e DPS a um quadro existente sem romper a continuidade de PE.",
-    whenToUse: "Adequação de quadros antigos ou acréscimo de proteções em reforma.",
-    howItWorks: "Proteções novas são inseridas no fluxo com seccionamento, neutros associados e ligação ao PE.",
-    checklist: ["Inventariar circuitos, neutros e esquema de aterramento atuais.", "Desenergizar e impedir reenergização durante a intervenção.", "Executar testes funcionais e atualizar o diagrama/asbuilt."],
-    svgVariant: "reforma-dr-dps",
-  },
-  {
-    id: "reforma-circuitos",
-    code: "16/16",
-    title: "Ampliação segura de circuitos",
-    category: "reforma",
-    categoryLabel: "Reforma e ampliação",
-    system: "Multissistema",
-    tags: ["Ampliação", "Capacidade", "Reserva"],
-    summary: "Introdução de novos circuitos com proteção adequada e conferência da capacidade do quadro.",
-    whenToUse: "Ampliação de cargas em quadros com espaço e capacidade disponíveis.",
-    howItWorks: "Novos circuitos são distribuídos por proteção dedicada e alimentados sem sobrecarregar barramentos ou alimentador.",
-    checklist: ["Confirmar capacidade térmica do alimentador, barramentos e envolvente.", "Não usar ocupação, neutros ou fases indisponíveis sem projeto.", "Identificar novos circuitos e registrar carga, seção e proteção."],
-    svgVariant: "reforma-circuitos",
-  },
+type DiagramSeed = Omit<WiringDiagram, "code" | "svgVariant"> & { svgVariant: DiagramVariant };
+
+const seeds: DiagramSeed[] = [
+  { id:"alimentacao-monofasica", title:"Alimentação monofásica — F+N+PE", category:"alimentacao", categoryLabel:"Alimentação", system:"Monofásico", tags:["F+N+PE","Entrada","Barramentos"], summary:"Entrada monofásica com fase protegida no geral e neutro e PE separados.", whenToUse:"Quadros monofásicos novos ou revisão de instalações com entrada F+N+PE.", howItWorks:"A fase atravessa a proteção geral e distribui os circuitos; neutro e PE seguem barramentos próprios.", checklist:["Conferir identificação e seção dos condutores de entrada.","Confirmar separação física N/PE conforme o esquema de aterramento.","Apertar conexões e identificar circuitos antes da energização."], svgVariant:"d01" },
+  { id:"alimentacao-bifasica-127-220", title:"Alimentação bifásica 2F+N+PE — 127/220 V", category:"alimentacao", categoryLabel:"Alimentação", system:"Bifásico", tags:["2F+N+PE","127/220 V","Equilíbrio"], summary:"Entrada bifásica para cargas 127 V e 220 V, conforme tensões efetivamente disponíveis.", whenToUse:"Atendimento bifásico com distribuição equilibrada das cargas.", howItWorks:"Duas fases, neutro e PE alimentam circuitos adequados às tensões fornecidas.", checklist:["Medir fase-fase e fase-neutro na origem.","Distribuir cargas monofásicas entre as fases.","Confirmar proteção comum dos polos aplicável ao esquema."], svgVariant:"d02" },
+  { id:"alimentacao-trifasica-127-220", title:"Alimentação trifásica 3F+N+PE — 127/220 V", category:"alimentacao", categoryLabel:"Alimentação", system:"Trifásico", tags:["3F+N+PE","127/220 V","Equilíbrio"], summary:"Entrada trifásica com neutro para distribuição 127/220 V.", whenToUse:"Quadros trifásicos com cargas monofásicas e polifásicas.", howItWorks:"R/S/T passam pela proteção geral e alimentam circuitos distribuídos pelo neutro comum.", checklist:["Medir tensões fase-fase e fase-neutro.","Balancear cargas por fase.","Identificar R/S/T na origem e no quadro."], svgVariant:"d03" },
+  { id:"alimentacao-trifasica-220-380", title:"Alimentação trifásica 3F+N+PE — 220/380 V", category:"alimentacao", categoryLabel:"Alimentação", system:"Trifásico", tags:["3F+N+PE","220/380 V","Equilíbrio"], summary:"Entrada trifásica para sistema efetivo 220/380 V, com neutro identificado.", whenToUse:"Atendimentos trifásicos cuja configuração de tensões corresponda ao projeto.", howItWorks:"Fases protegem cargas trifásicas e monofásicas; neutro e PE seguem caminhos próprios.", checklist:["Confirmar tensões efetivas com o responsável pela ligação.","Verificar compatibilidade das cargas com 220/380 V.","Identificar fases e neutro em todas as derivações."], svgVariant:"d04" },
+  { id:"alimentacao-bep-tns", title:"Entrada com BEP — esquema TN-S", category:"alimentacao", categoryLabel:"Alimentação", system:"Multissistema", tags:["BEP","TN-S","Entrada"], summary:"Representação funcional da entrada com condutores BEP/PE e neutro separados no TN-S.", whenToUse:"Instalações cuja concessionária e projeto adotam esquema TN-S.", howItWorks:"Condutor neutro e condutor de proteção chegam separados e são tratados em barramentos distintos no QDC.", checklist:["Confirmar esquema efetivo da rede e da entrada.","Não interligar N e PE fora dos pontos previstos pelo projeto.","Verificar aterramento, BEP e identificação contínua."], svgVariant:"d05" },
+
+  { id:"dj-geral-barramentos", title:"DJ geral + barramentos N e PE", category:"disjuntores", categoryLabel:"Disjuntores e distribuição", system:"Multissistema", tags:["DJ geral","Barramento N","Barramento PE"], summary:"Proteção geral à entrada e barramentos distintos de neutro e proteção.", whenToUse:"Composição básica de novo QDC ou verificação de quadro existente.", howItWorks:"O geral secciona fases; neutro e PE seguem barramentos independentes.", checklist:["Validar capacidade dos barramentos e conexões.","Confirmar separação N/PE no ponto correto.","Etiquetar geral e circuitos derivados."], svgVariant:"d06" },
+  { id:"pente-monopolar", title:"Pente monopolar de distribuição", category:"disjuntores", categoryLabel:"Disjuntores e distribuição", system:"Monofásico", tags:["Pente","Monopolar","Trilho DIN"], summary:"Alimentação de vários disjuntores monopolares por pente adequado.", whenToUse:"Distribuição de circuitos monopolares em trilho DIN.", howItWorks:"O pente entrega a fase aos polos dos dispositivos compatíveis.", checklist:["Conferir compatibilidade do pente e dos disjuntores.","Não improvisar ponteado fora da seção prevista.","Verificar torque e tampa de proteção."], svgVariant:"d07" },
+  { id:"pente-bifasico", title:"Pente bifásico de distribuição", category:"disjuntores", categoryLabel:"Disjuntores e distribuição", system:"Bifásico", tags:["Pente","2F","Trilho DIN"], summary:"Pente com fases distribuídas aos polos adequados ao sistema bifásico.", whenToUse:"QDC bifásico com vários polos monopolares.", howItWorks:"As fases alimentam módulos conforme a sequência e a marcação do pente.", checklist:["Confirmar sequência e identificação das fases.","Checar compatibilidade elétrica e mecânica.","Balancear circuitos monopolares."], svgVariant:"d08" },
+  { id:"pente-trifasico", title:"Pente trifásico de distribuição", category:"disjuntores", categoryLabel:"Disjuntores e distribuição", system:"Trifásico", tags:["Pente","3F","Trilho DIN"], summary:"Pente trifásico para alimentação distribuída de dispositivos em trilho DIN.", whenToUse:"QDC trifásico com múltiplos circuitos.", howItWorks:"Seções R/S/T alimentam os polos dos terminais conforme o projeto.", checklist:["Confirmar R/S/T e polaridade dos módulos.","Usar pente aprovado para os dispositivos.","Verificar equilíbrio das cargas."], svgVariant:"d09" },
+  { id:"separacao-cargas", title:"Separação Iluminação / TUG / TUE", category:"disjuntores", categoryLabel:"Disjuntores e distribuição", system:"Multissistema", tags:["Iluminação","TUG","TUE"], summary:"Organização funcional de circuitos finais por tipo de utilização.", whenToUse:"Quadros novos ou reorganização para facilitar manutenção.", howItWorks:"Circuitos são agrupados em proteções identificadas por iluminação, tomadas de uso geral e específico.", checklist:["Separar cargas conforme projeto e memorial.","Identificar cada circuito no quadro.","Confirmar seção, proteção e capacidade dos alimentadores."], svgVariant:"d10" },
+
+  { id:"dr-bipolar-geral", title:"DR geral bipolar — F+N", category:"dr", categoryLabel:"DR", system:"Monofásico", tags:["DR bipolar","30 mA","F+N"], summary:"DR bipolar geral protegendo circuitos monofásicos a jusante.", whenToUse:"Proteção diferencial geral prevista no projeto monofásico.", howItWorks:"Fase e neutro passam pelo sensor residual; diferença acima do limiar desarma.", checklist:["Ligar neutro protegido após o DR.","Não passar PE pelo sensor residual.","Testar botão T e compatibilidade do dispositivo."], svgVariant:"d11" },
+  { id:"dr-bipolar-2f", title:"DR bipolar em alimentação 2F 220 V", category:"dr", categoryLabel:"DR", system:"Bifásico", tags:["DR bipolar","2F","220 V"], summary:"Esquema funcional para circuito 220 V bifásico protegido por dispositivo adequado.", whenToUse:"Circuitos ou cargas bifásicas que exigem proteção diferencial dedicada.", howItWorks:"Os condutores monitorados atravessam o dispositivo; neutralização incorreta não é admitida.", checklist:["Confirmar tensão e polos necessários à carga.","Verificar neutro/condutores conforme produto e projeto.","Testar a operação residual após energização controlada."], svgVariant:"d12" },
+  { id:"dr-tetrapolar-geral", title:"DR geral tetrapolar — 3F+N", category:"dr", categoryLabel:"DR", system:"Trifásico", tags:["DR tetrapolar","3F+N","30 mA"], summary:"DR tetrapolar geral em alimentação trifásica com neutro.", whenToUse:"Proteção diferencial residual trifásica prevista pelo projeto.", howItWorks:"Três fases e neutro passam pelo mesmo sensor; PE não é incluído no sensor.", checklist:["Confirmar esquema de neutro compatível.","Conferir que PE não atravessa o DR.","Verificar coordenação com proteções a montante."], svgVariant:"d13" },
+  { id:"dr-grupos-n-separado", title:"DR por grupos — barramento N separado", category:"dr", categoryLabel:"DR", system:"Multissistema", tags:["DR por grupos","Neutro separado","Seletividade"], summary:"Grupos com neutros separados a partir das saídas dos respectivos DR.", whenToUse:"Distribuição em grupos para seletividade ou segregação funcional.", howItWorks:"Cada DR tem neutro próprio a jusante e barramento pós-DR claramente separado.", checklist:["Não misturar neutros de DR diferentes.","Identificar barramento pós-DR de cada grupo.","Evitar neutralização indevida entre grupos."], svgVariant:"d14" },
+  { id:"dr-individual", title:"Proteção diferencial individual — DDR/IDR dedicado", category:"dr", categoryLabel:"DR", system:"Monofásico", tags:["DDR","IDR","Circuito dedicado"], summary:"Dispositivo diferencial dedicado a um circuito ou equipamento específico.", whenToUse:"Circuitos que exigem proteção residual individual por projeto ou adequação.", howItWorks:"Fase e neutro do circuito passam pelo DDR/IDR dedicado.", checklist:["Confirmar corrente, sensibilidade e polos do dispositivo.","Manter neutro associado ao mesmo DR.","Identificar e testar o circuito."], svgVariant:"d15" },
+
+  { id:"dps-monofasico", title:"DPS monofásico", category:"dps", categoryLabel:"DPS", system:"Monofásico", tags:["DPS","Surtos","PE"], summary:"DPS monofásico ligado em paralelo às fases monitoradas e ao PE.", whenToUse:"Quadros com proteção contra sobretensões transitórias.", howItWorks:"Em condição normal permanece em alta impedância e desvia sobretensões ao PE.", checklist:["Confirmar Uc e características do equipamento.","Usar condutores curtos e adequados ao PE.","Verificar proteção de retaguarda."], svgVariant:"d16" },
+  { id:"dps-bifasico", title:"DPS bifásico", category:"dps", categoryLabel:"DPS", system:"Bifásico", tags:["DPS","2F","PE"], summary:"DPS bifásico com ligação das duas fases ao barramento PE.", whenToUse:"Quadros bifásicos com proteção coordenada contra surtos.", howItWorks:"Os módulos monitoram as fases e conduzem eventuais sobretensões ao PE.", checklist:["Confirmar configuração bifásica e tensões.","Dimensionar ligação e proteção de retaguarda.","Manter condutores PE curtos e identificados."], svgVariant:"d17" },
+  { id:"dps-trifasico", title:"DPS trifásico", category:"dps", categoryLabel:"DPS", system:"Trifásico", tags:["DPS","3F","PE"], summary:"DPS trifásico com ligação coordenada ao barramento PE.", whenToUse:"Quadros trifásicos sujeitos a sobretensões.", howItWorks:"Fases são protegidas por módulos em paralelo e o PE recebe a corrente de descarga.", checklist:["Confirmar configuração do DPS e Uc.","Verificar impedância e comprimento dos condutores.","Confirmar indicação de falha e proteção de retaguarda."], svgVariant:"d18" },
+  { id:"dps-a-montante-dr", title:"Coordenação DPS a montante do DR", category:"dps", categoryLabel:"DPS", system:"Multissistema", tags:["DPS","Montante","DR"], summary:"DPS posicionado a montante da proteção diferencial, com coordenação definida.", whenToUse:"Instalações em que DPS e DR compartilham o fluxo de proteção do quadro.", howItWorks:"Sobretensão é desviada pelo DPS antes ou no ponto indicado do DR, conforme coordenação.", checklist:["Confirmar ordem física e proteção de cada estágio.","Verificar comprimento das ligações ao PE.","Testar DR após instalação do DPS."], svgVariant:"d19" },
+  { id:"dps-retaguarda", title:"DPS com proteção de retaguarda", category:"dps", categoryLabel:"DPS", system:"Multissistema", tags:["DPS","Retaguarda","Coordenação"], summary:"DPS coordenado com proteção de retaguarda e condutores curtos ao PE.", whenToUse:"Quadros que exigem coordenação de correntes e nível de proteção.", howItWorks:"A retaguarda limita a corrente/falha e o DPS atua no ponto de proteção contra surtos.", checklist:["Verificar capacidade e tempo da proteção de retaguarda.","Manter ligação ao PE o mais retilínea possível.","Registrar indicação e estado dos módulos."], svgVariant:"d20" },
+
+  { id:"subquadro-monofasico", title:"Subquadro monofásico", category:"subquadros", categoryLabel:"Subquadros", system:"Monofásico", tags:["Subquadro","Monofásico","Alimentador"], summary:"Alimentação de quadro secundário monofásico com proteção dedicada.", whenToUse:"Área secundária com cargas monofásicas.", howItWorks:"Alimentador protegido entrega F, N e PE ao subquadro.", checklist:["Validar seção e queda de tensão do alimentador.","Conservar PE contínuo.","Identificar origem e destino no diagrama."], svgVariant:"d21" },
+  { id:"subquadro-bifasico", title:"Subquadro bifásico", category:"subquadros", categoryLabel:"Subquadros", system:"Bifásico", tags:["Subquadro","2F","Alimentador"], summary:"Alimentação bifásica dedicada de quadro secundário.", whenToUse:"Subquadros com cargas entre duas fases e neutro.", howItWorks:"Proteção dedicada entrega 2F, N e PE ao secundário.", checklist:["Confirmar tensões e polos do alimentador.","Balancear cargas bifásicas.","Verificar PE e identificação dos condutores."], svgVariant:"d22" },
+  { id:"subquadro-trifasico", title:"Subquadro trifásico", category:"subquadros", categoryLabel:"Subquadros", system:"Trifásico", tags:["Subquadro","3F","Alimentador"], summary:"Alimentação trifásica dedicada de quadro secundário.", whenToUse:"Subquadros com cargas trifásicas ou distribuição 127/220 ou 220/380 V.", howItWorks:"Proteção dedicada entrega R/S/T, N e PE ao quadro secundário.", checklist:["Confirmar sequência e tensões efetivas.","Calcular equilíbrio e queda de tensão.","Identificar fases em origem e destino."], svgVariant:"d23" },
+  { id:"subquadro-externo-dr", title:"Subquadro externo/edícula com DR local", category:"subquadros", categoryLabel:"Subquadros", system:"Multissistema", tags:["Edícula","Área externa","DR local"], summary:"Quadro externo com proteção dedicada e DR local coordenado.", whenToUse:"Edículas, áreas externas e anexos sujeitos a maior exposição.", howItWorks:"Alimentador sai protegido do principal e o secundário possui neutro/DR adequado aos circuitos locais.", checklist:["Verificar estanqueidade e proteção mecânica.","Manter neutro separado conforme esquema adotado.","Testar DR local e continuidade do PE."], svgVariant:"d24" },
+  { id:"continuidad-pe-seccionamento", title:"Continuidade do PE e seccionamento principal/secundário", category:"subquadros", categoryLabel:"Subquadros", system:"Multissistema", tags:["PE contínuo","Seccionamento","QDC"], summary:"Representação de seccionamento dedicado e continuidade do PE entre QDCs.", whenToUse:"Ligação entre quadro principal e secundário com pontos claros de manutenção.", howItWorks:"A proteção/seccionamento atua no alimentador enquanto o PE permanece contínuo.", checklist:["Garantir PE sem interrupção indevida.","Identificar pontos de seccionamento.","Conferir torque e acessibilidade dos terminais."], svgVariant:"d25" },
+
+  { id:"reforma-dr-quadro-antigo", title:"Inclusão de DR em quadro antigo — separação de neutros", category:"reforma", categoryLabel:"Reforma e ampliação", system:"Multissistema", tags:["Reforma","DR","Neutros separados"], summary:"Adequação de quadro antigo para DR com segregação dos neutros protegidos.", whenToUse:"Reforma em que novos circuitos ou proteções exigem DR.", howItWorks:"Os neutros dos circuitos protegidos são separados e associados à saída correta do DR.", checklist:["Inventariar neutros e esquemas existentes.","Desenergizar o quadro antes da intervenção.","Testar DR e atualizar diagrama/as-built."], svgVariant:"d26" },
+  { id:"reforma-dps-existente", title:"Inclusão de DPS em quadro existente", category:"reforma", categoryLabel:"Reforma e ampliação", system:"Multissistema", tags:["Reforma","DPS","PE"], summary:"Instalação planejada de DPS em quadro já existente.", whenToUse:"Adequação contra surtos em reforma ou ampliação.", howItWorks:"DPS é associado às fases e ao PE com proteção de retaguarda adequada.", checklist:["Confirmar capacidade e compatibilidade da entrada.","Usar ligação curta ao PE.","Executar teste/inspeção e registrar a alteração."], svgVariant:"d27" },
+  { id:"reforma-tue-dedicado", title:"Ampliação com novo TUE dedicado", category:"reforma", categoryLabel:"Reforma e ampliação", system:"Multissistema", tags:["Ampliação","TUE","Circuito dedicado"], summary:"Inclusão de circuito específico para equipamento de uso exclusivo.", whenToUse:"Novos equipamentos que exigem proteção e circuito dedicado.", howItWorks:"O circuito novo usa proteção própria e condutores dimensionados à carga.", checklist:["Confirmar potência, tensão e fator de operação do TUE.","Verificar capacidade do alimentador e ocupação do quadro.","Identificar circuito e proteção no quadro."], svgVariant:"d28" },
+  { id:"reforma-trilho-din", title:"Troca de quadro antigo para trilho DIN", category:"reforma", categoryLabel:"Reforma e ampliação", system:"Multissistema", tags:["Reforma","Trilho DIN","Modernização"], summary:"Migração organizada de proteções para quadro em trilho DIN.", whenToUse:"Substituição ou modernização de envolvente e dispositivos.", howItWorks:"Circuitos são transferidos com identificação, dimensionamento e barramentos compatíveis.", checklist:["Não energizar com condutores ou neutros misturados.","Conferir capacidade, seção e espaço dos dispositivos.","Atualizar diagrama e identificação final."], svgVariant:"d29" },
+  { id:"reforma-n-pe-identificacao", title:"Adequação de barramentos N/PE e identificação final", category:"reforma", categoryLabel:"Reforma e ampliação", system:"Multissistema", tags:["Barramentos","N/PE","Identificação"], summary:"Organização final dos barramentos neutro/PE e marcação dos circuitos.", whenToUse:"Conclusão de reforma ou correção de quadro com identificação deficiente.", howItWorks:"Barramentos são separados/organizados conforme esquema e todos os condutores são identificados.", checklist:["Conferir continuidade e aterramento dos condutores.","Verificar aperto e ausência de ligações indevidas.","Atualizar etiquetas e diagrama do quadro."], svgVariant:"d30" },
 ];
+
+export const WIRING_DIAGRAMS: WiringDiagram[] = seeds.map((item, index) => ({
+  ...item,
+  code: `${String(index + 1).padStart(2, "0")}/30`,
+}));

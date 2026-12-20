@@ -83,6 +83,13 @@ export default function DiagramasPage() {
             className="h-[38px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-500 md:w-64"
           />
         </div>
+        <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/95 px-3 py-2">
+          <p className="text-xs text-slate-400">
+            {filteredDiagrams.length} de 30 esquemas
+            {selectedCategory !== "all" ? " na categoria selecionada" : ""}
+          </p>
+          {search.trim() && <p className="text-xs text-sky-300">Filtro: {search.trim()}</p>}
+        </div>
 
         {/* Legenda de símbolos */}
         <div className="rounded-xl border border-slate-800 bg-slate-900/95 p-4">
