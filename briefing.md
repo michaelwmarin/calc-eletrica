@@ -95,7 +95,7 @@ calc-eletrica/
 | `GET /v1/projects/{id}/calculate` | Auth | Retorno completo de dimensionamento, equilíbrio, QDC e materiais |
 | `GET /v1/projects/{id}/pdf` · `POST /v1/projects/{id}/pdf` | Auth / CSRF | Geração do PDF com logo, RT (fallback do banco via `model_fields_set`), cliente, observações e `qdc_landscape` (`auto` / `always` / `never`) |
 
-## 6. Funcionalidades Concluídas e Validadas
+## 6. Funcionalidades Concluídas e Validadas (lint, tsc, pytest e build verdes)
 
 * **Segurança e auditoria**: cookies de sessão + `csrf_token` / `X-CSRF-Token`, *rate limit* no Redis, `ALLOWED_ORIGINS` em HTTPS e auditoria JSON estruturada (`calceletrica.audit`) com `actor_email_hash` e mascaramento de segredos.
 * **Motor NBR 5410**: cálculo de circuitos, condutor PE (Tabela 58 incluindo >35 mm²), proteção geral (DG, IDR, DPS, quadro DIN e reserva mínima item 6.5.4.7), cabo de entrada manual ou automático, equilíbrio R/S/T e lista de cabos por cor (+10% sobra técnica).
