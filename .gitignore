@@ -38,3 +38,8 @@ frontend/out/
 .DS_Store
 Thumbs.db
 *.tmp
+
+# Capacitor / builds nativos locais
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/ios/App/Pods/
