@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Suspense, useEffect, useState } from "react";
+import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -10,7 +10,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const modeParam = searchParams.get("mode");
 
-  const [isRegister, setIsRegister] = useState(modeParam === "register");
+  const isRegister = modeParam === "register";
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -18,14 +18,9 @@ function LoginForm() {
   const [erro, setErro] = useState("");
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    setIsRegister(modeParam === "register");
-    setErro("");
-  }, [modeParam]);
 
   function handleToggleMode() {
     const next = !isRegister;
-    setIsRegister(next);
     setErro("");
     router.replace(next ? "/login?mode=register" : "/login", { scroll: false });
   }

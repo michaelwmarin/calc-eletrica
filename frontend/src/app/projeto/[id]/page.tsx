@@ -95,11 +95,6 @@ function fmtProtecaoTexto(label: string): string {
   return label.replace(/A\/\s*/g, "A / ");
 }
 
-function rolosHint(metros: number): string | null {
-  if (metros < 80) return null;
-  return "≈ " + Math.ceil(metros / 100) + "×100 m";
-}
-
 function ProjectPageContent() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -149,8 +144,31 @@ function ProjectPageContent() {
   }
 
   useEffect(() => {
-    refresh();
-  }, [id]);
+    let active = true;
+
+    async function loadInitial() {
+      try {
+        const [calc, tab] = await Promise.all([
+          apiFetch<CalcResponse>(`/v1/projects/${id}/calculate`),
+          apiFetch<TabelaRef>("/v1/projects/tabelas-referencia"),
+        ]);
+        if (!active) return;
+        setData(calc);
+        setDistEntrada(String(calc.distancia_entrada_m ?? calc.protecao_geral.distancia_entrada_m ?? 0));
+        setCaboEntradaManual(
+          calc.protecao_geral.cabo_entrada_manual_mm2 ? String(calc.protecao_geral.cabo_entrada_manual_mm2) : ""
+        );
+        setTabelas(tab);
+      } catch {
+        if (active) router.push("/dashboard");
+      }
+    }
+
+    void loadInitial();
+    return () => {
+      active = false;
+    };
+  }, [id, router]);
 
   function resetForm() {
     setEditingId(null);
