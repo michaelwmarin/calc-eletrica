@@ -1,29 +1,27 @@
 # CalcElétrica — Briefing Técnico e Operacional
 
-> Atualizado em: 2026-12-19 (America/Sao_Paulo)
+> Atualizado em: 2026-12-20
 >
-> Repositório local: `~/projetos/calc-eletrica` (WSL2 `MICHAEL-NOT`)
->
-> Branch: `main`; remoto: `https://github.com/michaelwmarin/calc-eletrica.git`; licença: MIT
+> Licença: MIT
 
 ## 1. Visão Geral
 
 **CalcElétrica** é uma plataforma web para eletricistas e projetistas realizarem dimensionamento elétrico conforme referência **ABNT NBR 5410** (cobre PVC 70 °C, método B1, queda de tensão terminal máxima de 4%), com geração de lista de materiais por cor, equilíbrio de fases, diagrama esquemático do QDC em trilho DIN e exportação de memorial técnico em PDF com identidade visual própria.
 
-O repositório público está configurado com licença MIT. Domínios e identificadores de exemplo estão sanitizados: Nginx/Capacitor usam `app.exemplo.local` e o `appId` Capacitor é `com.exemplo.calceletrica`. O briefing não registra segredos, credenciais ou dados pessoais.
+O repositório público está configurado com licença MIT. Identificadores de exemplo e configurações distribuídas são sanitizados. O briefing não registra segredos, credenciais, domínios internos ou dados pessoais.
 
 ## 2. Stack e Arquitetura
 
 | Camada | Tecnologia | Observações |
 | --- | --- | --- |
-| Proxy / TLS | Nginx `1.27.5` (Alpine) | Terminação HTTPS (`https://localhost`, `https://app.exemplo.local`), proxy `/api` → `backend` e repasse de IP |
+| Proxy / TLS | Nginx `1.27.5` (Alpine) | Terminação HTTPS, proxy `/api` → `backend` e repasse de IP |
 | Backend | Python `3.12.16` (`python:3.12-slim`), FastAPI, SQLAlchemy async, Pydantic | ReportLab (PDF A4 retrato/paisagem) e Pillow (normalização de logo) |
 | Frontend | Node `22` (`node:22-alpine`), Next.js, TypeScript, Tailwind CSS | Tema dark padronizado (`slate-950` / `slate-900/95`), ícones SVG vetoriais (sem emojis), controles `h-[38px]` |
-| Mobile | Capacitor 9 | Base Android/iOS; modo atual carrega `https://app.exemplo.local` em `server.url`; `appId=com.exemplo.calceletrica` |
-| Banco | PostgreSQL (`calc_eletrica`, serviço `postgres`) | Usuário `calc_app_user` (variáveis no `.env`) |
+| Mobile | Capacitor 9 | Base Android/iOS com configuração sanitizada de aplicativo e servidor |
+| Banco | PostgreSQL (`calc_eletrica`, serviço `postgres`) | Credenciais gerenciadas por ambiente e não registradas neste documento |
 | Cache / Limites | Redis (serviço `redis`) | *Rate limiting* com suporte a `fail_open` e `fail_closed` |
 | Volumes | `calc-eletrica_logos_data` → `/app/data/logos` | `LOGOS_DIR=/app/data/logos`; imagens `user_<hash>.png` com permissão `600` |
-| Testes | `pytest` via imagem `calc-eletrica-backend:test` | Suíte backend com **36 testes** |
+| Testes | `pytest` via imagem `calc-eletrica-backend:test` | Suíte backend com **40 testes** |
 | Qualidade | `scripts/check.sh` e GitHub Actions | `check.sh --fast` executa frontend + backend e omite o build Docker; sem `--fast`, inclui build Docker Compose. GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest e Docker build |
 
 ### Particularidades do Ambiente WSL
@@ -52,7 +50,7 @@ calc-eletrica/
 │   │   ├── api/v1/
 │   │   │   ├── auth.py                  # login, logout, me
 │   │   │   ├── logo.py                  # status, upload, leitura e remoção de logo
-│   │   │   ├── profile.py               # GET/PUT /v1/profile/rt
+│   │   │   ├── profile.py               # Conta, senha e dados RT
 │   │   │   └── projects.py              # CRUD, cálculo, templates e exportação PDF
 │   │   └── services/
 │   │       ├── nbr5410.py               # Motor de cálculo (Tabela 58, equilíbrio, proteção geral)
@@ -63,6 +61,7 @@ calc-eletrica/
 │       ├── test_nbr5410.py
 │       ├── test_pdf_and_logo.py
 │       ├── test_profile_rt.py
+│       ├── test_profile_user.py
 │       ├── test_project_templates.py
 │       └── test_security.py
 ├── frontend/src/
@@ -70,9 +69,12 @@ calc-eletrica/
 │   │   ├── page.tsx                     # Landing Page padronizada com prévia ilustrativa
 │   │   ├── login/                       # Login e cadastro
 │   │   ├── dashboard/page.tsx           # KPIs, nova obra, obras-modelo, filtro e exclusão
+│   │   ├── perfil/page.tsx              # Conta, senha, RT e identidade visual
+│   │   ├── diagramas/page.tsx           # Catálogo técnico e impressão A4
 │   │   └── projeto/[id]/                # Tela de dimensionamento e ações da obra
 │   ├── components/
-│   │   └── ProjectReportActions.tsx     # Modal Configurar PDF (logo, RT/conta, extras, paisagem)
+│   │   ├── ProjectReportActions.tsx     # Modal Configurar PDF (logo, RT/conta, extras, paisagem)
+│   │   └── diagrams/                    # Motor SVG realista/esquemático dos QDCs
 │   └── lib/api.ts                       # Wrapper fetch/upload/download com CSRF automático
 └── scripts/
     └── backup_db.sh                     # Backup unificado PostgreSQL + logos_data + SHA-256
@@ -96,6 +98,8 @@ calc-eletrica/
 | `GET /v1/profile/logo/status` · `GET /v1/profile/logo` | Auth (`401`) | Status e imagem da logo do usuário |
 | `POST /v1/profile/logo` · `DELETE /v1/profile/logo` | Auth + CSRF (`403`) | Upload (PNG/JPEG/WebP até 2 MB → PNG RGB ≤ 800×320) e remoção |
 | `GET /v1/profile/rt` · `PUT /v1/profile/rt` | Auth / CSRF | Leitura e gravação de `rt_nome` e `rt_registro` no PostgreSQL |
+| `PUT /v1/profile/me` | Auth + CSRF (`403`) | Atualiza o nome do usuário com limpeza de espaços, limites Pydantic e auditoria `profile.update` |
+| `PUT /v1/profile/password` | Auth + CSRF (`403`) + Redis | Valida a senha atual, altera o hash Argon2id e registra auditoria `profile.password_change` sem registrar senhas |
 | `GET /v1/projects/tabelas-referencia` · `POST /v1/projects/sugerir-comodo` | Auth | Tabelas NBR 5410 e sugestão por cômodo |
 | `GET /v1/projects/templates` | Auth (`401`) | Lista obras-modelo (`apto-2q`, `casa-3q`, `loja-comercial`) |
 | `POST /v1/projects/from-template/{template_key}` | Auth + CSRF (`403`) | Cria projeto + circuitos em transação única (`selectinload`) |
@@ -111,9 +115,12 @@ calc-eletrica/
 * **Relatório PDF + logo + RT sincronizado**: escape XML (simples e multilinhas), emblema vetorial padrão quando sem logo, logo personalizada em fundo branco, linha de assinatura RT, anexo automático em A4 paisagem a partir de 36 módulos DIN e migração assistida de RT legado do `localStorage`.
 * **Obras-modelo (127/220 V)**: Apartamento 2 Quartos (`apto-2q`, 8 circuitos, bifásico), Casa Média 3 Quartos (`casa-3q`, 10 circuitos, trifásico) e Loja / Sala Comercial (`loja-comercial`, 8 circuitos, trifásico), com modal para renomear antes de abrir.
 * **Interface padronizada**: Landing Page, Login/Cadastro, Dashboard (KPIs, busca, exclusão confirmada) e página da obra.
+* **Minha Conta (`/perfil`)**: edição de nome, troca de senha com confirmação no cliente, consulta/edição de Responsável Técnico e gestão de logo da empresa. Os formulários usam `apiFetch`/`apiUpload`; os endpoints de conta são protegidos por sessão e CSRF, e a troca de senha usa Argon2id, validação da senha atual e limitação por Redis. O cabeçalho do Dashboard oferece o link "Minha Conta".
+* **Esquemas e Diagramas de Quadros (`/diagramas`)**: catálogo autoral de 30 esquemas técnicos (`d01`–`d30`) com 5 itens em cada uma das seis categorias (Alimentação; Disjuntores e distribuição; DR; DPS; Subquadros; Reforma e ampliação), com referência ABNT NBR 5410 e impressão A4.
+* **Motor SVG de QDC**: `QdcRealisticSvg.tsx`, `qdcPrimitives.tsx` e `qdcSpecs.ts` compõem uma montagem modular com alternância entre Vista Realista (QDC) e Vista Esquemática. O roteamento é ortogonal e organizado; esquemas com DR apresentam barramentos físicos separados `N Pré-DR` e `N Pós-DR`, além de barramentos `PE` e neutro próprios. A impressão da ficha técnica é preparada em página A4 única.
 * **Correções React registradas**: os fluxos anteriores que acionavam `react-hooks/set-state-in-effect` foram corrigidos em `frontend/src/app/login/page.tsx`, `frontend/src/app/projeto/[id]/page.tsx` e `frontend/src/components/ProjectReportActions.tsx`, mantendo o estado derivado da URL ou o carregamento assíncrono nos caminhos correspondentes.
-* **Pipeline**: `./scripts/check.sh` valida frontend (ESLint + TSC) e backend (pytest em imagem Docker); com `--fast`, pula o build Docker Compose. GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest (36 testes) e Docker build dos serviços. A suíte/CI verde deve ser confirmada na execução do workflow ou no ambiente local correspondente.
-* **Mobile**: base Capacitor 9 presente em `frontend/capacitor.config.ts`, com `appId=com.exemplo.calceletrica`, `appName=CalcElétrica` e carregamento remoto HTTPS do domínio sanitizado `app.exemplo.local`.
+* **Pipeline**: `./scripts/check.sh` valida frontend (ESLint + TSC) e backend (pytest em imagem Docker); com `--fast`, pula o build Docker Compose. A suíte atual registrada no ambiente local possui **40 testes Pytest passando**, incluindo `test_profile_user.py`; GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest e Docker build dos serviços. A suíte/CI verde deve ser confirmada na execução do workflow ou no ambiente local correspondente.
+* **Mobile**: base Capacitor 9 presente em `frontend/capacitor.config.ts`, com identificadores sanitizados de aplicativo e carregamento remoto HTTPS configurado por ambiente.
 * **Backup unificado**: `scripts/backup_db.sh` (`umask 077`, retenção padrão por `BACKUP_RETENTION_DAYS`) gera dump PostgreSQL custom, valida catálogo com `pg_restore --list`, gera arquivo tar.gz do volume de logos em container `--network none`, valida o tar, cria hashes SHA-256 e aplica retenção.
 
 ## 7. Comandos Úteis
@@ -153,8 +160,9 @@ docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test python -m py
 
 - Não commitar `.env`, chaves, certificados privados, credenciais, dumps com dados reais ou artefatos pessoais.
 - Usar domínio de exemplo e appId sanitizado em documentação, exemplos e arquivos versionados.
+- Não registrar no briefing dados pessoais, IPs privados, credenciais, domínios internos ou outros identificadores privados.
 - Atualizar este briefing quando arquitetura, rotas, scripts ou estado de validação mudarem.
-- No WSL2 `MICHAEL-NOT`, executar validações Python pelo container Docker, pois não há `python3` garantido no host.
+- Executar validações Python pelo container Docker quando o ambiente não tiver `python3` garantido no host.
 - Após alterar código/container, validar com `./scripts/check.sh` quando aplicável e executar o ciclo de build/recreate/restart descrito na seção 7.
 - Antes de novas alterações locais após edição no GitHub, usar `git pull --rebase origin main`.
 - Antes de commit, revisar `git diff`, `git diff --check` e `git status`; não assumir CI verde sem evidência do workflow.
