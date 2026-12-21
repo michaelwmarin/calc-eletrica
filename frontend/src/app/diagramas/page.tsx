@@ -34,7 +34,7 @@ export default function DiagramasPage() {
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/95">
+      <header className="no-print border-b border-slate-800 bg-slate-900/95">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-xs uppercase tracking-wider text-sky-400">Consulta rápida em obra</p>
@@ -51,7 +51,7 @@ export default function DiagramasPage() {
         </div>
       </header>
 
-      <section className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+      <section className="no-print mx-auto max-w-6xl space-y-6 px-4 py-6">
         <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs leading-relaxed text-amber-100/90">
           Esquemas de apoio técnico com referência à ABNT NBR 5410. Não substituem ART/TRT nem conferência por profissional habilitado.
         </div>
@@ -164,7 +164,7 @@ export default function DiagramasPage() {
       {/* Modal de inspeção */}
       {activeDiagram && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+          className="print-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
           role="dialog"
           aria-modal="true"
           aria-label={activeDiagram.title}
@@ -224,24 +224,32 @@ export default function DiagramasPage() {
       )}
       <style jsx global>{`
         @media print {
-          @page { size: A4 portrait; margin: 12mm; }
-          body { background: white !important; }
-          body * { visibility: hidden; }
-          .print-modal, .print-modal * { visibility: visible; }
+          @page { size: A4 portrait; margin: 10mm; }
+          html, body { background: #ffffff !important; height: auto !important; overflow: visible !important; }
+          main { background: #ffffff !important; }
+          .no-print { display: none !important; }
+          .print-modal-backdrop {
+            position: static !important;
+            display: block !important;
+            background: #ffffff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+          }
           .print-modal {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
+            position: static !important;
             max-height: none !important;
             width: 100% !important;
             max-width: none !important;
             overflow: visible !important;
             border: 0 !important;
-            background: white !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            color: #0f172a !important;
+            box-shadow: none !important;
           }
           .print-modal .no-print { display: none !important; }
           .print-modal h2, .print-modal h3, .print-modal p, .print-modal li { color: #0f172a !important; }
-          .print-modal svg { max-height: 68mm; }
+          .print-modal svg { max-height: 115mm !important; width: auto !important; margin: 0 auto !important; display: block !important; }
         }
       `}</style>
     </main>

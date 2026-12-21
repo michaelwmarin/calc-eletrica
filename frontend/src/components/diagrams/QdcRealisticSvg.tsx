@@ -17,11 +17,11 @@ export function QdcRealisticSvg({ variant, title, className="" }: { variant: Wir
   if (spec.dr !== "none") cursor += drPoles * 48 + 3;
   const generalX = cursor;
   const upperY = 72;
-
   const circuitStart = 110;
   const circuitGap = 52;
   const lowerY = 302;
   const lowerRailY = 345;
+  const terminalCount = spec.circuits.length + (spec.subquadro || spec.tue ? 1 : 0);
 
   return (
     <svg viewBox="0 0 760 600" role="img" aria-label={`Montagem realista do quadro ${title}`} className={`w-full h-auto rounded-lg ${className}`}>
@@ -45,37 +45,84 @@ export function QdcRealisticSvg({ variant, title, className="" }: { variant: Wir
         <BrassBusbar x={38} y={190} height={270} side="PE" />
         <BrassBusbar x={696} y={190} height={270} side="N" postDr={spec.dr !== "none"} />
 
-        {/* Entrada superior: fases, neutro e PE */}
+        {/* Entradas superiores ortogonais */}
         {Array.from({length:spec.phases}).map((_,i)=>(
-          <WirePath key={`entrada-fase-${i}`} d={`M ${generalX+24+i*14} 38 C ${generalX+24+i*14} 54, ${generalX+24+i*14} 58, ${generalX+24+i*14} ${upperY}`} color={phaseColors[i]} />
+          <WirePath key={`entrada-fase-${i}`} d={`M ${generalX+24+i*14} 38 V ${upperY}`} color={phaseColors[i]} />
         ))}
-        <WirePath d="M 696 38 C 696 62, 696 110, 696 190" color="#0ea5e9" />
-        <WirePath d="M 38 38 C 38 62, 38 110, 38 190" color="#16a34a" dashed />
+        <WirePath d="M 696 38 V 190" color="#0ea5e9" />
+        <WirePath d="M 38 38 V 190" color="#16a34a" dashed />
 
-        {/* Saída inferior do geral, DPS/DR e alimentação dos circuitos */}
-        {Array.from({length:spec.phases}).map((_,i)=>(
-          <WirePath key={`geral-saida-${i}`} d={`M ${generalX+24+i*14} ${upperY+120} C ${generalX+24+i*14} 235, ${circuitStart+24+i*14} 248, ${circuitStart+24+i*14} ${lowerY}`} color={phaseColors[i]} />
-        ))}
-        {spec.dps !== "none" && (
-          <WirePath d={`M ${dpsX+dpsPoles*24} ${upperY+120} C ${dpsX+dpsPoles*24} 218, 38 205, 38 190`} color="#16a34a" dashed />
-        )}
-        {spec.dr !== "none" && (
-          <WirePath d={`M ${drX+drPoles*24} ${upperY+120} C ${drX+drPoles*24} 230, 696 220, 696 190`} color="#0ea5e9" />
-        )}
-
-        {/* Neutro e PE dos circuitos descendem pelas canaletas laterais */}
-        {spec.circuits.map((c,index)=>{
-          const x=circuitStart+index*circuitGap+24;
+        {/* Saída fase do geral: descida organizada e alimentação horizontal no trilho inferior */}
+        {Array.from({length:spec.phases}).map((_,i)=>{
+          const generalBottom = generalX + 24 + i * 14;
+          const terminalTop = circuitStart + 24 + i * circuitGap;
           return (
-            <g key={`saida-${c.label}`}>
-              <WirePath d={`M ${x} ${lowerY+120} C ${x} 470, ${x} 500, ${x} 542`} color={phaseColors[index%spec.phases]} />
-              <WirePath d={`M ${x+8} ${lowerY+120} C 610 478, 696 500, 696 542`} color="#0ea5e9" />
-              <WirePath d={`M ${x+16} ${lowerY+120} C 88 478, 38 500, 38 542`} color="#16a34a" dashed />
-            </g>
+            <WirePath
+              key={`geral-saida-${i}`}
+              d={`M ${generalBottom} ${upperY+120} V 262 H ${terminalTop} Q ${terminalTop} 270 ${terminalTop} 278 V ${lowerY}`}
+              color={phaseColors[i]}
+            />
           );
         })}
 
-        {/* saída inferior para eletrodutos da base */}
+        {/* Jumpers horizontais nítidos entre os bornes superiores dos terminais */}
+        {Array.from({length:spec.phases}).map((_,i)=>{
+          const firstX=circuitStart+24;
+          const lastX=circuitStart+24+(terminalCount-1)*circuitGap;
+          return (
+            <WirePath
+              key={`pente-${i}`}
+              d={`M ${firstX+i*2} ${278+i*4} H ${lastX+i*2}`}
+              color={phaseColors[i]}
+            />
+          );
+        })}
+
+        {spec.dps !== "none" && (
+          <WirePath d={`M ${dpsX+dpsPoles*24} ${upperY+120} V 206 H 38 V 190`} color="#16a34a" dashed />
+        )}
+        {spec.dr !== "none" && (
+          <WirePath d={`M ${drX+drPoles*24} ${upperY+120} V 206 H 696 V 190`} color="#0ea5e9" />
+        )}
+
+        {/* Saída de fase dos circuitos: apenas vertical até os eletrodutos inferiores */}
+        {spec.circuits.map((c,index)=>{
+          const terminalX=circuitStart+24+index*circuitGap;
+          const outletX=circuitStart+24+index*circuitGap;
+          return (
+            <WirePath
+              key={`saida-fase-${c.label}`}
+              d={`M ${terminalX} ${lowerY+120} V 538 H ${outletX} V 556`}
+              color={phaseColors[index%spec.phases]}
+            />
+          );
+        })}
+
+        {/* PE direto dos parafusos da régua esquerda: canaleta esquerda + curva + canaleta inferior */}
+        {spec.circuits.map((c,index)=>{
+          const outletX=circuitStart+24+index*circuitGap;
+          return (
+            <WirePath
+              key={`saida-pe-${c.label}`}
+              d={`M 38 ${208+index*42} V 512 Q 38 526 52 526 H ${outletX-8} Q ${outletX+4} 526 ${outletX+4} 538 V 556`}
+              color="#16a34a"
+              dashed
+            />
+          );
+        })}
+
+        {/* N direto dos parafusos da régua direita: canaleta direita + curva + canaleta inferior */}
+        {spec.circuits.map((c,index)=>{
+          const outletX=circuitStart+24+index*circuitGap;
+          return (
+            <WirePath
+              key={`saida-n-${c.label}`}
+              d={`M 696 ${208+index*42} V 512 Q 696 526 682 526 H ${outletX+12} Q ${outletX} 526 ${outletX} 538 V 556`}
+              color="#0ea5e9"
+            />
+          );
+        })}
+
         {spec.circuits.map((c,index)=>(
           <g key={`eletroduto-${c.label}`}>
             <rect x={circuitStart+index*circuitGap+8} y="538" width="32" height="18" rx="5" fill="#94a3b8" stroke="#475569" />
@@ -86,19 +133,14 @@ export function QdcRealisticSvg({ variant, title, className="" }: { variant: Wir
 
       <rect x="30" y="560" width="700" height="32" rx="5" fill="#172554" />
       <text x="48" y="580" fontSize="10" fontWeight="700" fill="#fff">Quadro de Distribuição — {title}</text>
-      <g transform="translate(48 595)">
-        <circle cx="0" cy="0" r="4" fill="#dc2626" /><text x="7" y="3" fontSize="8" fill="#334155">Fase (L)</text>
-        <circle cx="82" cy="0" r="4" fill="#0ea5e9" /><text x="89" y="3" fontSize="8" fill="#334155">Neutro (N)</text>
-        <circle cx="174" cy="0" r="4" fill="#16a34a" /><text x="181" y="3" fontSize="8" fill="#334155">Terra (PE)</text>
-      </g>
 
-      {/* Callouts em área livre, na camada superior */}
+      {/* Callouts em margens livres */}
       <CalloutBadge x={88} y={43} text="Disjuntor Geral" targetX={generalX+24} targetY={upperY+12} />
       {spec.dps !== "none" && <CalloutBadge x={88} y={218} text="DPS" targetX={dpsX+dpsPoles*24} targetY={upperY+50} />}
       {spec.dr !== "none" && <CalloutBadge x={88} y={244} text="DR 30mA" targetX={drX+drPoles*24} targetY={upperY+50} />}
-      <CalloutBadge x={48} y={500} text="Barramento PE" targetX={38} targetY={300} />
-      <CalloutBadge x={598} y={500} text="Barramento N" targetX={696} targetY={300} />
-      <CalloutBadge x={280} y={485} text="Disjuntores Circuitos" targetX={circuitStart+24} targetY={lowerY+60} />
+      <CalloutBadge x={48} y={274} text="Barramento PE" targetX={38} targetY={325} />
+      <CalloutBadge x={598} y={274} text="Barramento N" targetX={696} targetY={325} />
+      <CalloutBadge x={280} y={466} text="Disjuntores Circuitos" targetX={circuitStart+24} targetY={lowerY+60} />
     </svg>
   );
 }
