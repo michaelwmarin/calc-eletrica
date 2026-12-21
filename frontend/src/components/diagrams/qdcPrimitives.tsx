@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 const POLE_WIDTH = 48;
 const MODULE_HEIGHT = 120;
 
+export const DIN_POLE_WIDTH = POLE_WIDTH;
+export const dinPoleX = (x: number, index: number) => x + index * POLE_WIDTH + POLE_WIDTH / 2;
+
 export function DinBreaker({ x, y, poles = 1, label }: { x:number; y:number; poles?:number; label:string }) {
   const w = poles * POLE_WIDTH;
   const parts = label.split(" ");
@@ -40,8 +43,16 @@ export function DinDps({ x, y, poles }: { x:number; y:number; poles:number }) {
   return (
     <g>
       <rect x={x} y={y} width={w} height={MODULE_HEIGHT} rx="4" fill="#dc2626" stroke="#991b1b" strokeWidth="2" />
-      <rect x={x + 6} y={y + 10} width={w - 12} height="22" rx="3" fill="#fecaca" />
-      <circle cx={x + w / 2} cy={y + 21} r="7" fill="#22c55e" stroke="#166534" strokeWidth="2" />
+      {Array.from({ length: poles }).map((_, i) => (
+        <g key={i}>
+          {i > 0 && <line x1={x + i * POLE_WIDTH} y1={y + 4} x2={x + i * POLE_WIDTH} y2={y + MODULE_HEIGHT - 4} stroke="#991b1b" strokeWidth="2" />}
+          <rect x={x + i * POLE_WIDTH + 15} y={y - 7} width="18" height="10" rx="3" fill="#64748b" />
+          <circle cx={x + i * POLE_WIDTH + 24} cy={y - 2} r="3" fill="#cbd5e1" />
+          <rect x={x + i * POLE_WIDTH + 15} y={y + MODULE_HEIGHT - 3} width="18" height="10" rx="3" fill="#64748b" />
+          <circle cx={x + i * POLE_WIDTH + 24} cy={y + MODULE_HEIGHT + 2} r="3" fill="#cbd5e1" />
+          <circle cx={x + i * POLE_WIDTH + 24} cy={y + 21} r="7" fill="#22c55e" stroke="#166534" strokeWidth="2" />
+        </g>
+      ))}
       <text x={x + w / 2} y={y + 67} textAnchor="middle" fontSize="12" fontWeight="700" fill="#fff">DPS</text>
       <text x={x + w / 2} y={y + 86} textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">275V</text>
       <text x={x + w / 2} y={y + 102} textAnchor="middle" fontSize="8" fill="#fff">Classe II</text>
@@ -63,8 +74,8 @@ export function DinDr({ x, y, poles }: { x:number; y:number; poles:number }) {
   );
 }
 
-export function BrassBusbar({ x, y, height, side, postDr=false }: { x:number;y:number;height:number;side:"PE"|"N";postDr?:boolean }) {
-  const label = side==="PE" ? "BARRAMENTO PE" : postDr ? "N PRÉ / PÓS-DR" : "BARRAMENTO N";
+export function BrassBusbar({ x, y, height, side, postDr=false, labelOverride }: { x:number;y:number;height:number;side:"PE"|"N";postDr?:boolean;labelOverride?:string }) {
+  const label = labelOverride ?? (side==="PE" ? "BARRAMENTO PE" : postDr ? "N PRÉ-DR" : "BARRAMENTO N");
   return (
     <g>
       <rect x={x - 8} y={y} width="16" height={height} rx="3" fill="#ca8a04" stroke="#713f12" strokeWidth="2" />
