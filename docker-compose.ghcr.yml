@@ -1,0 +1,11 @@
+# Usa as imagens prontas do GitHub Container Registry em vez de compilar.
+# Ative com ./setup.sh --pull ou no .env: COMPOSE_FILE=docker-compose.yml:docker-compose.ghcr.yml
+# Requer Docker Compose 2.24 ou mais recente (!reset).
+services:
+  frontend:
+    build: !reset null
+    image: ghcr.io/michaelwmarin/calc-eletrica-frontend:latest
+
+  backend:
+    build: !reset null
+    image: ghcr.io/michaelwmarin/calc-eletrica-backend:latest

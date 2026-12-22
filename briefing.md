@@ -39,8 +39,10 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 
 ```text
 calc-eletrica/
-├── setup.sh                             # Instalação em um comando (.env, certificado e containers)
+├── .github/workflows/                   # ci.yml (verificações) e docker-publish.yml (imagens no GHCR)
+├── setup.sh                             # Instalação em um comando (.env, certificado e containers); --pull usa o GHCR
 ├── docker-compose.yml                   # Os 5 serviços
+├── docker-compose.ghcr.yml              # Opcional: imagens prontas do GHCR no lugar do build local
 ├── docker-compose.smtp.yml              # Opcional: saída de rede do backend para SMTP e API de 2FA
 ├── backend/
 │   ├── app/
@@ -163,6 +165,7 @@ calc-eletrica/
 * **Motor SVG de QDC**: `QdcRealisticSvg.tsx`, `qdcPrimitives.tsx` e `qdcSpecs.ts` compõem uma montagem modular com alternância entre Montagem e Esquemático. O roteamento é ortogonal e organizado; esquemas com DR apresentam barramentos físicos separados `N Pré-DR` e `N Pós-DR`, além de barramentos `PE` e neutro próprios. O DPS é desenhado em derivação, e cada condutor do DR ocupa um polo próprio (`polosDr` em `QdcRealisticSvg.tsx`). A impressão da ficha técnica é preparada em página A4 única.
 * **Correções React registradas**: os fluxos anteriores que acionavam `react-hooks/set-state-in-effect` foram corrigidos em `frontend/src/app/login/page.tsx`, `frontend/src/app/projeto/[id]/page.tsx` e `frontend/src/components/ProjectReportActions.tsx`, mantendo o estado derivado da URL ou o carregamento assíncrono nos caminhos correspondentes.
 * **Pipeline**: `./scripts/check.sh` valida frontend (ESLint + TSC) e backend (pytest em imagem Docker); com `--fast`, pula o build Docker Compose. A suíte atual registrada no ambiente local possui **95 testes Pytest passando**; GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest e Docker build dos serviços. A suíte/CI verde deve ser confirmada na execução do workflow ou no ambiente local correspondente.
+* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-eletrica-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`. Não espera o CI. `./setup.sh --pull` baixa essas imagens e grava `docker-compose.ghcr.yml` em `COMPOSE_FILE` no `.env`; `./setup.sh` sem a opção volta ao build local.
 * **Mobile**: base Capacitor 9 presente em `frontend/capacitor.config.ts`, com identificadores sanitizados de aplicativo e carregamento remoto HTTPS configurado por ambiente.
 * **Backup unificado**: `scripts/backup_db.sh` (`umask 077`, retenção padrão por `BACKUP_RETENTION_DAYS`) gera dump PostgreSQL custom, valida catálogo com `pg_restore --list`, gera arquivo tar.gz do volume de logos em container `--network none`, valida o tar, cria hashes SHA-256 e aplica retenção.
 
@@ -178,6 +181,11 @@ calc-eletrica/
 # Build e subida após alterações em código
 docker compose build backend frontend
 docker compose up -d --force-recreate backend frontend
+docker compose restart nginx
+
+# Atualizar uma instalação com imagens prontas (./setup.sh --pull)
+git pull
+docker compose pull && docker compose up -d
 docker compose restart nginx
 
 # Refazer a imagem de teste (após mudar backend/requirements.txt)

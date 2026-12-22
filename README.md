@@ -13,33 +13,175 @@ Aplicação web para dimensionamento de instalações elétricas residenciais e 
 ![Diagramas de ligação](docs/screenshots/diagramas.png) 
 ![Diagramas de ligação](docs/screenshots/diagramas2.png)
 
-## Instalação rápida
+## Instalação
 
-Requisitos: Linux com `openssl`, Docker Engine e Docker Compose v2, e as portas 80 e 443 livres.
+| Opção | Indicada para |
+| --- | --- |
+| [1. Docker com imagens prontas](#opção-1-docker-com-imagens-prontas-recomendado) (recomendado) | Usar o sistema sem compilar nada |
+| [2. Docker com build local](#opção-2-docker-com-build-local) | Desenvolver ou alterar o código |
+| [3. Sem Docker](#opção-3-sem-docker) | Servidores onde não é possível usar Docker |
+
+As opções com Docker requerem Linux com `openssl`, Docker Engine, Docker Compose v2 e as portas 80 e 443 livres. As imagens prontas exigem o Compose 2.24 ou mais recente e um servidor `amd64` (x86-64). Em ARM, use o build local.
+
+Em todas elas, comece baixando o repositório:
 
 ```bash
 git clone https://github.com/michaelwmarin/calc-eletrica.git
 cd calc-eletrica
-./setup.sh
+```
+
+### Opção 1: Docker com imagens prontas (recomendado)
+
+```bash
+./setup.sh --pull
 ```
 
 O `setup.sh`:
 
 1. cria o `.env` com segredos aleatórios fortes e permissão `600`;
 2. gera um certificado TLS autoassinado em `infra/certs/`;
-3. constrói as imagens e sobe os 5 containers: Nginx, frontend, backend, PostgreSQL e Redis.
+3. baixa as imagens do GitHub Container Registry (GHCR), grava essa escolha em `COMPOSE_FILE` no `.env` e sobe os 5 containers: Nginx, frontend, backend, PostgreSQL e Redis.
 
-Depois, abra `https://localhost` ou `https://IP-DO-SERVIDOR` e crie sua conta. O navegador mostra um aviso de segurança porque o certificado é autoassinado.
+Depois, siga os [primeiros passos](#primeiros-passos).
 
-Próximos passos:
-
-- [tornar sua conta administradora](#painel-do-administrador), para configurar e-mail e 2FA e gerenciar usuários;
-- [usar um domínio próprio](#domínio-próprio-com-lets-encrypt) com certificado válido.
-
-O script pode ser executado novamente: um `.env` e certificados já existentes são preservados. Para incluir um domínio ou IP no certificado autoassinado, informe-os na primeira execução:
+Se o `.env` e os certificados já existirem, também é possível subir sem o script:
 
 ```bash
-TLS_DOMAIN=calc.exemplo.com.br TLS_IP=203.0.113.10 ./setup.sh
+docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
+```
+
+Nesse caso, repita os dois `-f` nos demais comandos ou adicione ao `.env`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.ghcr.yml
+```
+
+Para atualizar o sistema:
+
+```bash
+git pull
+docker compose pull && docker compose up -d
+docker compose restart nginx
+```
+
+O `git pull` atualiza os arquivos do Compose e do Nginx. O `restart` faz o Nginx encontrar os containers recriados.
+
+> Se o download falhar com `denied` ou `unauthorized`, as imagens ainda não estão públicas. Entre com `docker login ghcr.io`, usando um token do GitHub com a permissão `read:packages`, ou use a opção 2.
+
+### Opção 2: Docker com build local
+
+```bash
+./setup.sh
+```
+
+O script faz a mesma preparação da opção 1, mas constrói as imagens a partir do código. Depois de alterar o código ou baixar uma nova versão, reconstrua:
+
+```bash
+docker compose up -d --build
+docker compose restart nginx
+```
+
+Para trocar de opção, execute `./setup.sh --pull` ou `./setup.sh`. Os dados são mantidos.
+
+### Opção 3: Sem Docker
+
+Requisitos: Python 3.12 ou mais recente, Node.js 22 ou mais recente, PostgreSQL 16, Redis 7, `openssl` e um proxy reverso com HTTPS, como Caddy ou Nginx. Os comandos abaixo consideram Linux e PostgreSQL e Redis no mesmo servidor.
+
+**1. Variáveis de ambiente.** Na raiz do repositório, crie `backend/.env` com segredos aleatórios:
+
+```bash
+PG_PASS="$(openssl rand -hex 24)"
+REDIS_PASS="$(openssl rand -hex 24)"
+(umask 077; cat > backend/.env <<EOF
+APP_ENV=production
+SECRET_KEY=$(openssl rand -hex 32)
+PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)
+DATABASE_URL=postgresql+asyncpg://calc_app_user:${PG_PASS}@127.0.0.1:5432/calc_eletrica
+REDIS_URL=redis://:${REDIS_PASS}@127.0.0.1:6379/0
+LOGOS_DIR=$(pwd)/backend/data/logos
+EOF
+)
+```
+
+| Variável | Uso |
+| --- | --- |
+| `SECRET_KEY` | Criptografa os segredos do painel e do 2FA. Mínimo de 32 caracteres |
+| `PAYMENT_WEBHOOK_SECRET` | Obrigatória para o backend iniciar. Mínimo de 16 caracteres |
+| `DATABASE_URL` | Conexão com o PostgreSQL |
+| `REDIS_URL` | Conexão com o Redis. A senha é obrigatória em produção |
+| `LOGOS_DIR` | Pasta das logos, com permissão de escrita para o usuário do backend |
+
+As demais variáveis, como SMTP e limites de requisições, estão no [.env.example](.env.example) e são opcionais.
+
+**2. PostgreSQL e Redis.** No mesmo terminal, crie o usuário e o banco:
+
+```bash
+sudo -u postgres psql \
+  -c "CREATE ROLE calc_app_user LOGIN PASSWORD '${PG_PASS}'" \
+  -c "CREATE DATABASE calc_eletrica OWNER calc_app_user"
+```
+
+No arquivo de configuração do Redis, geralmente `/etc/redis/redis.conf`, defina `requirepass` com a senha que está em `REDIS_URL` e reinicie o serviço.
+
+**3. Backend.** As tabelas são criadas na primeira execução:
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+set -a; . ./.env; set +a
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-server-header
+```
+
+O `set -a` exporta as variáveis. Ele é necessário porque parte delas não é lida diretamente do arquivo.
+
+**4. Frontend.** Em outro terminal, a partir da raiz do repositório:
+
+```bash
+cd frontend
+npm ci
+npm run build && npm start -- -H 127.0.0.1
+```
+
+**5. Proxy reverso.** É recomendado em qualquer instalação de produção e, aqui, necessário para usar o sistema: o navegador chama a API em `/api`, no mesmo endereço da interface, e o login exige HTTPS. Exemplo de `Caddyfile`, com certificado emitido automaticamente:
+
+```caddyfile
+calc.exemplo.com.br {
+	request_body {
+		max_size 3MB
+	}
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
+```
+
+Mantenha o `X-Real-IP`: o backend o usa para limitar tentativas de login por IP. O exemplo não inclui os cabeçalhos de segurança nem os limites de requisições do proxy. Para tê-los, use Nginx com base em [infra/nginx/default.conf](infra/nginx/default.conf), trocando `backend:8000` e `frontend:3000` por `127.0.0.1:8000` e `127.0.0.1:3000` e ajustando os caminhos dos certificados.
+
+Em produção, execute o backend e o frontend como serviços, por exemplo com systemd, e com um usuário sem privilégios. Os scripts de `scripts/` e `infra/scripts/` dependem do Docker. Sem ele, faça backup com `pg_dump` e copie a pasta `LOGOS_DIR`. Para gerar um link de redefinição de senha, execute em `backend/`, com o ambiente virtual ativado e as variáveis exportadas:
+
+```bash
+python -m app.cli.reset_password --url https://calc.exemplo.com.br -- usuario@exemplo.com.br
+```
+
+### Primeiros passos
+
+Com Docker, abra `https://localhost` ou `https://IP-DO-SERVIDOR`. O navegador mostra um aviso de segurança porque o certificado é autoassinado. Sem Docker, abra o domínio configurado no proxy. Em seguida:
+
+1. crie sua conta pela tela de cadastro;
+2. [torne sua conta administradora](#painel-do-administrador), para configurar e-mail e 2FA e gerenciar usuários;
+3. com Docker, [use um domínio próprio](#domínio-próprio-com-lets-encrypt) com certificado válido.
+
+O `setup.sh` pode ser executado novamente: os segredos do `.env` e os certificados existentes são preservados. Para incluir um domínio ou IP no certificado autoassinado, informe-os na primeira execução:
+
+```bash
+TLS_DOMAIN=calc.exemplo.com.br TLS_IP=203.0.113.10 ./setup.sh --pull
 ```
 
 > **Guarde uma cópia segura do `.env`.**
@@ -90,6 +232,7 @@ TLS_DOMAIN=calc.exemplo.com.br TLS_IP=203.0.113.10 ./setup.sh
 calc-eletrica/
 ├── setup.sh                  instalação em um comando
 ├── docker-compose.yml        os 5 serviços
+├── docker-compose.ghcr.yml   opcional: imagens prontas do GHCR
 ├── docker-compose.smtp.yml   opcional: saída de rede para SMTP e API de 2FA
 ├── .env.example              modelo das variáveis de ambiente
 ├── backend/                  API, motor de cálculo, PDF e testes
@@ -135,6 +278,12 @@ O painel fica em `/admin/configuracoes`, no item "Configurações" do menu, e s�
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE users SET role = '"'"'admin'"'"' WHERE email = '"'"'voce@exemplo.com.br'"'"'"'
 ```
 
+Sem Docker:
+
+```bash
+sudo -u postgres psql -d calc_eletrica -c "UPDATE users SET role = 'admin' WHERE email = 'voce@exemplo.com.br'"
+```
+
 | Aba | O que permite |
 | --- | --- |
 | E-mail (SMTP) | Configurar o servidor, o remetente e o endereço público do sistema, e enviar um e-mail de teste |
@@ -145,10 +294,16 @@ A exclusão pede a confirmação do e-mail, é definitiva e apaga também as obr
 
 ### Saída de rede para SMTP e API externa
 
-Por segurança, o backend não acessa a internet. Para usar um servidor SMTP ou a API externa de 2FA, adicione ao `.env` e execute `docker compose up -d`:
+Nas instalações com Docker, o backend não acessa a internet, por segurança. Para usar um servidor SMTP ou a API externa de 2FA, adicione ao `.env` e execute `docker compose up -d`:
 
 ```dotenv
 COMPOSE_FILE=docker-compose.yml:docker-compose.smtp.yml
+```
+
+Se você usa as imagens prontas, mantenha o arquivo delas na lista:
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.smtp.yml:docker-compose.ghcr.yml
 ```
 
 ### Recuperação de senha
@@ -185,15 +340,17 @@ Se um usuário perder o acesso ao segundo fator, ou se o envio de códigos falha
 ```bash
 docker compose ps                               # estado dos serviços
 docker compose logs -f backend frontend nginx   # logs
-docker compose up -d --build                    # aplicar uma nova versão
 curl -k https://localhost/api/health            # verificar a API
 ```
+
+Para aplicar uma nova versão, siga a atualização da sua opção de instalação: [imagens prontas](#opção-1-docker-com-imagens-prontas-recomendado) ou [build local](#opção-2-docker-com-build-local).
 
 ### Scripts
 
 | Script | Função |
 | --- | --- |
-| `./setup.sh` | Instala e sobe o sistema |
+| `./setup.sh` | Instala e sobe o sistema, compilando as imagens |
+| `./setup.sh --pull` | Instala e sobe o sistema com as imagens prontas |
 | `./scripts/reset_password.sh <email> [endereço]` | Gera um link de redefinição de senha |
 | `./scripts/reset_password.sh <email> --senha` | Define a nova senha |
 | `./scripts/reset_password.sh <email> --desativar-2fa` | Remove o 2FA da conta |
@@ -272,6 +429,15 @@ A configuração base do Capacitor está em [frontend/capacitor.config.ts](front
 ### Integração contínua
 
 O [workflow de CI](.github/workflows/ci.yml) executa ESLint, TypeScript, build do frontend, `pytest` e build das imagens Docker a cada push ou pull request para `main`.
+
+O [workflow de publicação](.github/workflows/docker-publish.yml) envia as imagens para o GHCR:
+
+| Evento | Tags publicadas |
+| --- | --- |
+| Push na `main` | `latest` e `sha-<commit>` |
+| Tag `v1.2.3` | `1.2.3`, `1.2` e `sha-<commit>` |
+
+As imagens são `ghcr.io/michaelwmarin/calc-eletrica-backend` e `ghcr.io/michaelwmarin/calc-eletrica-frontend`. A publicação também pode ser iniciada manualmente na aba Actions. Ela não espera o resultado do CI.
 
 ## Contribuição
 

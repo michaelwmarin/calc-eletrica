@@ -9,12 +9,50 @@ ENV_EXAMPLE="$ROOT_DIR/.env.example"
 CERTS_DIR="$ROOT_DIR/infra/certs"
 CERT_FULLCHAIN="$CERTS_DIR/fullchain.pem"
 CERT_PRIVKEY="$CERTS_DIR/privkey.pem"
+GHCR_COMPOSE="docker-compose.ghcr.yml"
+USE_PULL=false
+
+usage() {
+  cat <<'USAGE'
+Uso: ./setup.sh [--pull]
+
+  (sem opções)  constrói as imagens neste servidor e sobe o sistema
+  --pull        baixa as imagens prontas do GHCR e sobe o sistema sem compilar
+  -h, --help    mostra esta ajuda
+USAGE
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --pull) USE_PULL=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Erro: opção desconhecida: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
 
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "Erro: comando obrigatório não encontrado: $1" >&2
     exit 1
   fi
+}
+
+env_compose_file() {
+  grep -E '^COMPOSE_FILE=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true
+}
+
+# Grava COMPOSE_FILE no .env sem tocar nas demais linhas; valor vazio remove a linha
+save_compose_file() {
+  local tmp
+  tmp="$(mktemp "${ENV_FILE}.tmp.XXXXXX")"
+  cp -p "$ENV_FILE" "$tmp"
+  awk -v value="$1" '
+    /^COMPOSE_FILE=/ { next }
+    { print }
+    END { if (value != "") print "COMPOSE_FILE=" value }
+  ' "$ENV_FILE" > "$tmp"
+  mv "$tmp" "$ENV_FILE"
 }
 
 require_cmd openssl
@@ -92,10 +130,51 @@ else
   echo "[OK] Certificado TLS gerado em infra/certs/ (chave privada com permissão 600)."
 fi
 
-# 3. Garantir diretório webroot do Certbot e subir a stack com build
+# 3. Garantir diretório webroot do Certbot e subir a stack
 mkdir -p "$ROOT_DIR/infra/certbot/www"
-echo "[+] Subindo stack Docker Compose (build + start)..."
-docker compose up -d --build
+SAVED_COMPOSE_FILE="$(env_compose_file)"
+
+if [[ "$USE_PULL" == true ]]; then
+  # Mantém os overrides já ativos, como o docker-compose.smtp.yml
+  FILES="${COMPOSE_FILE:-$SAVED_COMPOSE_FILE}"
+  if [[ -z "$FILES" ]]; then
+    FILES="docker-compose.yml"
+    [[ ! -f docker-compose.override.yml ]] || FILES="$FILES:docker-compose.override.yml"
+  fi
+  [[ ":$FILES:" == *":$GHCR_COMPOSE:"* ]] || FILES="$FILES:$GHCR_COMPOSE"
+  export COMPOSE_FILE="$FILES"
+
+  echo "[+] Baixando as imagens prontas..."
+  if ! docker compose pull; then
+    echo "Erro: não foi possível baixar as imagens; nenhum container foi alterado." >&2
+    echo "Se os pacotes do GHCR forem privados, execute antes: docker login ghcr.io" >&2
+    echo "Para compilar neste servidor, execute ./setup.sh sem --pull." >&2
+    exit 1
+  fi
+
+  # Sem isto, os próximos comandos "docker compose" voltariam a compilar
+  if [[ "$SAVED_COMPOSE_FILE" != "$FILES" ]]; then
+    save_compose_file "$FILES"
+    echo "[OK] COMPOSE_FILE=$FILES gravado no .env."
+  fi
+
+  echo "[+] Subindo stack Docker Compose (imagens prontas)..."
+  docker compose up -d --no-build
+  # O Nginx guarda o IP dos containers, que muda quando eles são recriados
+  docker compose restart nginx
+else
+  if [[ ":$SAVED_COMPOSE_FILE:" == *":$GHCR_COMPOSE:"* ]]; then
+    FILES=":$SAVED_COMPOSE_FILE:"
+    FILES="${FILES//:$GHCR_COMPOSE:/:}"
+    FILES="${FILES#:}"
+    FILES="${FILES%:}"
+    [[ "$FILES" != "docker-compose.yml" ]] || FILES=""
+    save_compose_file "$FILES"
+    echo "[OK] $GHCR_COMPOSE retirado do .env: as imagens serão compiladas neste servidor."
+  fi
+  echo "[+] Subindo stack Docker Compose (build + start)..."
+  docker compose up -d --build
+fi
 
 echo "[OK] Setup concluído. Status dos serviços:"
 docker compose ps

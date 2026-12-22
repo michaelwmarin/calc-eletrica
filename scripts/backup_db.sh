@@ -28,7 +28,16 @@ BACKUP_DIR="$(read_env BACKUP_DIR "$PROJECT_DIR/backups")"
 RETENTION_DAYS="$(read_env BACKUP_RETENTION_DAYS 14)"
 PG_SERVICE="$(read_env PG_SERVICE "")"
 LOGOS_VOLUME="$(read_env LOGOS_VOLUME calc-eletrica_logos_data)"
-LOGOS_BACKUP_IMAGE="$(read_env LOGOS_BACKUP_IMAGE calc-eletrica-backend:latest)"
+LOGOS_BACKUP_IMAGE="$(read_env LOGOS_BACKUP_IMAGE "")"
+if [[ -z "$LOGOS_BACKUP_IMAGE" ]]; then
+  # A imagem do backend pode ser local ou do GHCR: usa a do container existente
+  BACKEND_ID="$(docker compose ps -aq backend | head -n 1)"
+  if [[ -n "$BACKEND_ID" ]]; then
+    LOGOS_BACKUP_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$BACKEND_ID")"
+  else
+    LOGOS_BACKUP_IMAGE="calc-eletrica-backend:latest"
+  fi
+fi
 
 if ! [[ "$RETENTION_DAYS" =~ ^[0-9]+$ ]]; then
   echo "Erro: BACKUP_RETENTION_DAYS inválido ('$RETENTION_DAYS')." >&2
