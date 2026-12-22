@@ -32,7 +32,12 @@ O `setup.sh`:
 2. gera um certificado TLS autoassinado em `infra/certs/`;
 3. constrói as imagens e sobe os 5 containers: Nginx, frontend, backend, PostgreSQL e Redis.
 
-Depois, abra `https://localhost` ou `https://IP-DO-SERVIDOR` e crie sua conta. O navegador mostra um aviso de segurança porque o certificado é autoassinado. Para um certificado válido, veja [Domínio próprio com Let's Encrypt](#domínio-próprio-com-lets-encrypt).
+Depois, abra `https://localhost` ou `https://IP-DO-SERVIDOR` e crie sua conta. O navegador mostra um aviso de segurança porque o certificado é autoassinado.
+
+Próximos passos:
+
+- [tornar sua conta administradora](#painel-do-administrador), para configurar e-mail e 2FA e gerenciar usuários;
+- [usar um domínio próprio](#domínio-próprio-com-lets-encrypt) com certificado válido.
 
 O script pode ser executado novamente: um `.env` e certificados já existentes são preservados. Para incluir um domínio ou IP no certificado autoassinado, informe-os na primeira execução:
 
@@ -40,16 +45,27 @@ O script pode ser executado novamente: um `.env` e certificados já existentes s
 TLS_DOMAIN=calc.exemplo.com.br TLS_IP=203.0.113.10 ./setup.sh
 ```
 
-> Guarde uma cópia segura do `.env`. O PostgreSQL grava a senha ao criar o volume de dados. Se o `.env` for apagado e gerado de novo, a nova senha não abrirá o banco existente.
+> **Guarde uma cópia segura do `.env`.**
+>
+> - O PostgreSQL grava a senha ao criar o volume de dados. Se o `.env` for gerado de novo, a nova senha não abrirá o banco existente.
+> - Não altere o `SECRET_KEY` depois de salvar segredos no painel ou ativar o 2FA. Ele criptografa esses dados: com outra chave, a senha de SMTP, o token da API e os aplicativos autenticadores precisam ser cadastrados de novo.
 
 ## Funcionalidades
 
-- **Dimensionamento:** corrente de projeto, seção dos condutores de fase e proteção, disjuntores, proteção geral, queda de tensão e equilíbrio de fases.
+**Projeto elétrico**
+
+- **Dimensionamento residencial e comercial:** corrente de projeto, condutores de fase e proteção, disjuntores, proteção geral, queda de tensão e equilíbrio de fases.
 - **Obras-modelo:** apartamento de 2 quartos, casa de 3 quartos e loja ou sala comercial.
 - **Quadro de distribuição:** diagrama do QDC e lista de materiais.
 - **Memorial de cálculo em PDF:** com logo, dados do cliente e responsável técnico.
-- **Diagramas de ligação:** catálogo com 30 esquemas revisados, em vista de montagem ou esquemática, prontos para impressão em A4.
+- **Diagramas de ligação:** 30 esquemas revisados, em vista de montagem ou esquemática, prontos para impressão em A4.
+
+**Contas e administração**
+
 - **Contas de usuário:** cada conta tem suas obras, logo e dados de responsável técnico.
+- **Recuperação de senha:** link por e-mail. Sem SMTP configurado, a tela avisa o usuário, e o administrador atende o pedido.
+- **2FA opcional:** por aplicativo autenticador (TOTP), e-mail ou API externa. A opção só aparece no perfil dos usuários quando o administrador a ativa.
+- **Painel do administrador:** gestão de usuários e configuração de SMTP e 2FA, com segredos criptografados no banco.
 
 ### Critérios de cálculo
 
@@ -75,15 +91,16 @@ TLS_DOMAIN=calc.exemplo.com.br TLS_IP=203.0.113.10 ./setup.sh
 
 ```text
 calc-eletrica/
-├── setup.sh             instalação em um comando
-├── docker-compose.yml   os 5 serviços
-├── .env.example         modelo das variáveis de ambiente
-├── backend/             API, motor de cálculo, PDF e testes
-├── frontend/            interface web e configuração do Capacitor
-├── infra/nginx/         configuração do proxy
-├── infra/scripts/       emissão e renovação de certificados
-├── scripts/             backup, restauração e verificações
-└── docs/screenshots/    capturas de tela
+├── setup.sh                  instalação em um comando
+├── docker-compose.yml        os 5 serviços
+├── docker-compose.smtp.yml   opcional: saída de rede para SMTP e API de 2FA
+├── .env.example              modelo das variáveis de ambiente
+├── backend/                  API, motor de cálculo, PDF e testes
+├── frontend/                 interface web e configuração do Capacitor
+├── infra/nginx/              configuração do proxy
+├── infra/scripts/            emissão e renovação de certificados
+├── scripts/                  backup, restauração, senhas e verificações
+└── docs/screenshots/         capturas de tela
 ```
 
 ## Configuração
@@ -115,23 +132,31 @@ Os dois scripts recarregam o Nginx sem derrubar o serviço. O `renew-ssl.sh` só
 
 ### Painel do administrador
 
-Administradores veem o item "Configurações" no menu, com as abas E-mail (SMTP), 2FA e Usuários. Em Usuários é possível gerar links de redefinição, definir senhas, remover o 2FA e ativar, desativar ou excluir contas. A exclusão é definitiva e apaga também as obras do usuário. Para tornar uma conta administradora:
+O painel fica em `/admin/configuracoes`, no item "Configurações" do menu, e só abre para contas com `role = 'admin'`. Nenhuma conta nasce administradora: crie a sua pela tela de cadastro e promova-a no servidor, trocando o e-mail:
 
 ```bash
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE users SET role = '"'"'admin'"'"' WHERE email = '"'"'voce@exemplo.com.br'"'"'"'
 ```
 
-O backend não tem saída de rede por padrão. Para usar um servidor SMTP ou a API externa de 2FA, adicione ao `.env` e execute `docker compose up -d`:
+| Aba | O que permite |
+| --- | --- |
+| E-mail (SMTP) | Configurar o servidor, o remetente e o endereço público do sistema, e enviar um e-mail de teste |
+| 2FA | Ativar o recurso, escolher o provedor e exigi-lo dos administradores |
+| Usuários | Buscar contas, gerar link de redefinição, definir senha, remover o 2FA, ativar, desativar e excluir |
+
+A exclusão pede a confirmação do e-mail, é definitiva e apaga também as obras do usuário. Para apenas impedir o acesso, desative a conta. O administrador não pode desativar nem excluir a própria conta.
+
+### Saída de rede para SMTP e API externa
+
+Por segurança, o backend não acessa a internet. Para usar um servidor SMTP ou a API externa de 2FA, adicione ao `.env` e execute `docker compose up -d`:
 
 ```dotenv
 COMPOSE_FILE=docker-compose.yml:docker-compose.smtp.yml
 ```
 
-As senhas e tokens salvos no painel são criptografados com uma chave derivada do `SECRET_KEY`. Se ele for trocado, cadastre-os novamente.
-
 ### Recuperação de senha
 
-O link "Esqueci minha senha" envia por e-mail um endereço temporário de uso único. Configure o SMTP no painel ou pelas variáveis `SMTP_*` do [.env.example](.env.example). O painel tem prioridade.
+O link "Esqueci minha senha" envia por e-mail um endereço de uso único, válido por 30 minutos (`RESET_TOKEN_EXPIRE_MINUTES`). Configure o SMTP no painel ou pelas variáveis `SMTP_*` do [.env.example](.env.example). O painel tem prioridade.
 
 > Preencha o endereço público do sistema sempre que usar SMTP. Sem ele, o link usa o endereço informado na requisição, e um atacante pode forjá-lo para capturar o token e assumir a conta.
 
@@ -167,6 +192,20 @@ docker compose up -d --build                    # aplicar uma nova versão
 curl -k https://localhost/api/health            # verificar a API
 ```
 
+### Scripts
+
+| Script | Função |
+| --- | --- |
+| `./setup.sh` | Instala e sobe o sistema |
+| `./scripts/reset_password.sh <email> [endereço]` | Gera um link de redefinição de senha |
+| `./scripts/reset_password.sh <email> --senha` | Define a nova senha |
+| `./scripts/reset_password.sh <email> --desativar-2fa` | Remove o 2FA da conta |
+| `./scripts/backup_db.sh` | Faz backup do banco e das logos |
+| `./scripts/restore_db.sh <arquivo.dump>` | Restaura o banco |
+| `./scripts/check.sh [--fast]` | Executa lint, tipos e testes |
+| `./infra/scripts/enable-ssl.sh <domínio> <email>` | Emite o certificado Let's Encrypt |
+| `./infra/scripts/renew-ssl.sh` | Renova o certificado |
+
 ### Backup e restauração
 
 ```bash
@@ -201,7 +240,7 @@ docker build -t calc-eletrica-backend:test -f backend/Dockerfile.test backend
 docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test python -m pytest -v
 ```
 
-Com a imagem de teste criada, `./scripts/check.sh --fast` executa ESLint, TypeScript e `pytest`. Sem `--fast`, também constrói as imagens do Compose.
+Refaça as duas imagens sempre que `backend/requirements.txt` mudar. Com elas criadas, `./scripts/check.sh --fast` executa ESLint, TypeScript e `pytest`. Sem `--fast`, também constrói as imagens do Compose.
 
 Para executar os testes sem Docker, com Python 3.12:
 
@@ -239,7 +278,9 @@ O [workflow de CI](.github/workflows/ci.yml) executa ESLint, TypeScript, build d
 
 ## Contribuição
 
-Consulte o [CONTRIBUTING.md](CONTRIBUTING.md). A documentação técnica detalhada está no [briefing.md](briefing.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md): como propor mudanças.
+- [SECURITY.md](SECURITY.md): como relatar vulnerabilidades.
+- [briefing.md](briefing.md): documentação técnica detalhada.
 
 ## Licença
 
