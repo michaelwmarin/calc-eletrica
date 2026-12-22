@@ -6,9 +6,15 @@ Aplicação web para dimensionamento de instalações elétricas residenciais e 
 
 ## Capturas de tela
 
-| Página inicial | Dimensionamento da obra | Diagramas de ligação |
-| --- | --- | --- |
-| ![Página inicial](docs/screenshots/home.png) | ![Dimensionamento da obra](docs/screenshots/obra.png) | ![Diagramas de ligação](docs/screenshots/diagramas.png) ![Diagramas de ligação](docs/screenshots/diagramas2.png) |
+Página inicial 
+![Página inicial](docs/screenshots/home.png) 
+
+| Dimensionamento da obra 
+![Dimensionamento da obra](docs/screenshots/obra.png) 
+
+ Diagramas de ligação
+![Diagramas de ligação](docs/screenshots/diagramas.png) 
+![Diagramas de ligação](docs/screenshots/diagramas2.png)
 
 ## Instalação rápida
 
