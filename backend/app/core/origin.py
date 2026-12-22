@@ -78,3 +78,12 @@ def is_origin_allowed(request: Request, origin: str | None) -> bool:
             return True
 
     return False
+
+
+def get_public_base_url(request: Request, configured: str = "") -> str | None:
+    """Endereço base para links enviados por e-mail.
+
+    Usa o endereço salvo no painel e, depois, o do .env. Sem APP_PUBLIC_URL, o endereço vem do Host da requisição, que o cliente controla:
+    defina APP_PUBLIC_URL sempre que o SMTP estiver ativo.
+    """
+    return configured or settings.APP_PUBLIC_URL or get_expected_same_origin(request)

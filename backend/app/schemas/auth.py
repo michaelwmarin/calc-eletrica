@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
 
 
 def _clean_text(value: str, min_len: int, max_len: int, label: str) -> str:
@@ -10,6 +10,12 @@ def _clean_text(value: str, min_len: int, max_len: int, label: str) -> str:
     if len(cleaned) > max_len:
         raise ValueError(f"{label} deve ter no máximo {max_len} caracteres.")
     return cleaned
+
+
+def check_new_password(value: str, label: str) -> str:
+    if not value.strip():
+        raise ValueError(f"{label} não pode ser composta apenas por espaços.")
+    return value
 
 
 class RegisterRequest(BaseModel):
@@ -27,9 +33,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("A senha não pode ser composta apenas por espaços.")
-        return value
+        return check_new_password(value, "A senha")
 
 
 class LoginRequest(BaseModel):
@@ -37,6 +41,24 @@ class LoginRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(max_length=256)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return check_new_password(value, "A nova senha")
 
 
 class UserResponse(BaseModel):
@@ -48,6 +70,45 @@ class UserResponse(BaseModel):
     rt_registro: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+
+class TwoFactorChallenge(BaseModel):
+    requires_2fa: bool = True
+    challenge_token: str
+    method: str
+
+
+def _clean_code(value: str) -> str:
+    code = value.replace(" ", "")
+    if len(code) != 6 or not (code.isascii() and code.isdigit()):
+        raise ValueError("Informe o código de 6 dígitos.")
+    return code
+
+
+class TwoFactorCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(max_length=16)
+
+    @field_validator("code")
+    @classmethod
+    def clean_code(cls, value: str) -> str:
+        return _clean_code(value)
+
+
+class TwoFactorVerify(TwoFactorCode):
+    challenge_token: str = Field(max_length=256)
+
+
+class TwoFactorDisable(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=128)
 
 
 class ProfileNameUpdate(BaseModel):
@@ -70,9 +131,7 @@ class PasswordUpdate(BaseModel):
     @field_validator("new_password")
     @classmethod
     def validate_new_password(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("A nova senha não pode ser composta apenas por espaços.")
-        return value
+        return check_new_password(value, "A nova senha")
 
     @model_validator(mode="after")
     def passwords_must_differ(self):

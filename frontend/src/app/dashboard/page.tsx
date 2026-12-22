@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api";
 import { LOCAL_LABEL, SISTEMA_LABEL, fmtNum } from "@/lib/format";
 
 interface User {
+  is_admin: boolean;
   id: string;
   nome: string;
   email: string;
@@ -175,7 +176,7 @@ export default function DashboardPage() {
   if (!user) {
     return (
       <main className="min-h-screen">
-        <AppHeader active="obras" />
+        <AppHeader active="obras" isAdmin={false} />
         <p className="mx-auto max-w-[1400px] px-4 py-8 text-sm text-ink-3 sm:px-6">Carregando...</p>
       </main>
     );
@@ -183,7 +184,7 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen">
-      <AppHeader active="obras" userName={user.nome} />
+      <AppHeader active="obras" userName={user.nome} isAdmin={user.is_admin} />
 
       <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

@@ -21,7 +21,7 @@ O repositório público está configurado com licença MIT. Identificadores de e
 | Banco | PostgreSQL (`calc_eletrica`, serviço `postgres`) | Credenciais gerenciadas por ambiente e não registradas neste documento |
 | Cache / Limites | Redis (serviço `redis`) | *Rate limiting* com suporte a `fail_open` e `fail_closed` |
 | Volumes | `calc-eletrica_logos_data` → `/app/data/logos` | `LOGOS_DIR=/app/data/logos`; imagens `user_<hash>.png` com permissão `600` |
-| Testes | `pytest` via imagem `calc-eletrica-backend:test` | Suíte backend com **51 testes** |
+| Testes | `pytest` via imagem `calc-eletrica-backend:test` | Suíte backend com **95 testes** |
 | Qualidade | `scripts/check.sh` e GitHub Actions | `check.sh --fast` executa frontend + backend e omite o build Docker; sem `--fast`, inclui build Docker Compose. GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest e Docker build |
 
 ### Particularidades do Ambiente WSL
@@ -90,6 +90,8 @@ calc-eletrica/
 * Migração idempotente no startup via `ALTER TABLE users ADD COLUMN IF NOT EXISTS` em `backend/app/main.py`.
 
 
+* **`users`** também tem `twofa_enabled` e `twofa_totp_secret_enc` (criptografado). Administrador é quem tem `role = 'admin'`.
+* **`system_settings`**: linha única (`id = 1`) com SMTP, endereço público e 2FA. `smtp_password_enc` e `twofa_api_token_enc` são criptografados com chave derivada do `SECRET_KEY` (`backend/app/core/crypto.py`).
 * **`projects`**: `id`, `user_id` (FK `CASCADE`), `nome_obra` (150), `tipo_local`, `sistema`, `tensao_nominal`, `distancia_entrada_m`, `cabo_entrada_mm2` (nulo), `created_at`.
 * **`circuits`**: `id`, `project_id` (FK `CASCADE`), `comodo` (80), `nome` (120), `tipo`, `potencia_w`, `tensao_v`, `fator_potencia`, `distancia_m`, `polos`, `fct`, `fca`, `exige_dr`.
 
@@ -98,6 +100,12 @@ calc-eletrica/
 | Método e Rota | Proteção | Função |
 | --- | --- | --- |
 | `POST /v1/auth/register` · `POST /v1/auth/login` · `POST /v1/auth/logout` · `GET /v1/auth/me` | Sessão / CSRF | Cadastro, autenticação e perfil atual |
+| `POST /v1/auth/forgot-password` · `POST /v1/auth/reset-password` | Origem + Redis | Pedido de link (resposta genérica) e troca de senha com token de uso único; o Redis guarda só o hash SHA-256 |
+| `GET /v1/auth/capabilities` | Pública | Somente os booleanos `smtp_configured` e `twofa_enabled` |
+| `POST /v1/auth/verify-2fa` | Origem + Redis | Conclui o login com o código de 6 dígitos (5 tentativas por desafio, 5 min) |
+| `GET /v1/profile/2fa` · `POST /v1/profile/2fa/setup` · `/confirm` · `/disable` | Auth + CSRF | Ativação do 2FA pelo usuário; `403` quando desligado pelo administrador |
+| `GET/PUT /v1/admin/settings` · `POST /v1/admin/settings/test-smtp` | Admin + CSRF | Configurações de SMTP e 2FA; segredos nunca são retornados |
+| `GET /v1/admin/users?q=` · `DELETE /v1/admin/users/{id}` · `PATCH /v1/admin/users/{id}/status` · `POST /v1/admin/users/{id}/reset-password-link` · `/set-password` · `/reset-2fa` | Admin + CSRF | Gestão de contas; a própria conta só é alterada em Minha conta. A exclusão remove obras, circuitos, logo e sessões |
 | `GET /v1/profile/logo/status` · `GET /v1/profile/logo` | Auth (`401`) | Status e imagem da logo do usuário |
 | `POST /v1/profile/logo` · `DELETE /v1/profile/logo` | Auth + CSRF (`403`) | Upload (PNG/JPEG/WebP até 2 MB → PNG RGB ≤ 800×320) e remoção |
 | `GET /v1/profile/rt` · `PUT /v1/profile/rt` | Auth / CSRF | Leitura e gravação de `rt_nome` e `rt_registro` no PostgreSQL |
@@ -122,7 +130,7 @@ calc-eletrica/
 * **Esquemas e Diagramas de Quadros (`/diagramas`)**: catálogo autoral de 30 esquemas técnicos (`d01`–`d30`) com 5 itens em cada uma das seis categorias (Alimentação; Disjuntores e distribuição; DR; DPS; Subquadros; Reforma e ampliação), com referência ABNT NBR 5410 e impressão A4.
 * **Motor SVG de QDC**: `QdcRealisticSvg.tsx`, `qdcPrimitives.tsx` e `qdcSpecs.ts` compõem uma montagem modular com alternância entre Montagem e Esquemático. O roteamento é ortogonal e organizado; esquemas com DR apresentam barramentos físicos separados `N Pré-DR` e `N Pós-DR`, além de barramentos `PE` e neutro próprios. O DPS é desenhado em derivação, e cada condutor do DR ocupa um polo próprio (`polosDr` em `QdcRealisticSvg.tsx`). A impressão da ficha técnica é preparada em página A4 única.
 * **Correções React registradas**: os fluxos anteriores que acionavam `react-hooks/set-state-in-effect` foram corrigidos em `frontend/src/app/login/page.tsx`, `frontend/src/app/projeto/[id]/page.tsx` e `frontend/src/components/ProjectReportActions.tsx`, mantendo o estado derivado da URL ou o carregamento assíncrono nos caminhos correspondentes.
-* **Pipeline**: `./scripts/check.sh` valida frontend (ESLint + TSC) e backend (pytest em imagem Docker); com `--fast`, pula o build Docker Compose. A suíte atual registrada no ambiente local possui **51 testes Pytest passando**, incluindo `test_profile_user.py`; GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest e Docker build dos serviços. A suíte/CI verde deve ser confirmada na execução do workflow ou no ambiente local correspondente.
+* **Pipeline**: `./scripts/check.sh` valida frontend (ESLint + TSC) e backend (pytest em imagem Docker); com `--fast`, pula o build Docker Compose. A suíte atual registrada no ambiente local possui **95 testes Pytest passando**, incluindo `test_profile_user.py`; GitHub Actions executa ESLint, `tsc --noEmit`, build frontend, pytest e Docker build dos serviços. A suíte/CI verde deve ser confirmada na execução do workflow ou no ambiente local correspondente.
 * **Mobile**: base Capacitor 9 presente em `frontend/capacitor.config.ts`, com identificadores sanitizados de aplicativo e carregamento remoto HTTPS configurado por ambiente.
 * **Backup unificado**: `scripts/backup_db.sh` (`umask 077`, retenção padrão por `BACKUP_RETENTION_DAYS`) gera dump PostgreSQL custom, valida catálogo com `pg_restore --list`, gera arquivo tar.gz do volume de logos em container `--network none`, valida o tar, cria hashes SHA-256 e aplica retenção.
 
@@ -139,9 +147,6 @@ calc-eletrica/
 docker compose build backend frontend
 docker compose up -d --force-recreate backend frontend
 docker compose restart nginx
-
-# Sincronizar edições feitas diretamente no GitHub
-git pull --rebase origin main
 
 # Executar suíte backend no container (WSL2 sem python3 no host)
 docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test python -m pytest -v

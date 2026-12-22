@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { Brand } from "@/components/Brand";
 
-type Secao = "obras" | "diagramas" | "conta";
+type Secao = "obras" | "diagramas" | "conta" | "configuracoes";
 
 const NAV: { id: Secao; href: string; label: string }[] = [
   { id: "obras", href: "/dashboard", label: "Obras" },
@@ -15,15 +15,44 @@ const NAV: { id: Secao; href: string; label: string }[] = [
   { id: "conta", href: "/perfil", label: "Minha conta" },
 ];
 
-export function AppHeader({ active, userName }: { active: Secao; userName?: string }) {
+const ADMIN_NAV = { id: "configuracoes" as Secao, href: "/admin/configuracoes", label: "Configurações" };
+
+// Uma consulta por carregamento, para as páginas que não buscam o usuário. Só controla o menu: quem barra é a API.
+let adminLookup: Promise<boolean> | null = null;
+
+function lookupAdmin(): Promise<boolean> {
+  adminLookup ??= apiFetch<{ is_admin: boolean }>("/v1/auth/me").then(
+    (me) => me.is_admin,
+    () => {
+      adminLookup = null;
+      return false;
+    }
+  );
+  return adminLookup;
+}
+
+export function AppHeader({ active, userName, isAdmin }: { active: Secao; userName?: string; isAdmin?: boolean }) {
   const router = useRouter();
   const [saindo, setSaindo] = useState(false);
+  const [lookedUp, setLookedUp] = useState(false);
+
+  useEffect(() => {
+    if (isAdmin !== undefined) return;
+    let mounted = true;
+    lookupAdmin().then((value) => mounted && setLookedUp(value));
+    return () => {
+      mounted = false;
+    };
+  }, [isAdmin]);
+
+  const nav = (isAdmin ?? lookedUp) ? [...NAV, ADMIN_NAV] : NAV;
 
   async function handleLogout() {
     setSaindo(true);
     try {
       await apiFetch("/v1/auth/logout", { method: "POST" });
     } finally {
+      adminLookup = null;
       router.push("/login");
     }
   }
@@ -35,7 +64,7 @@ export function AppHeader({ active, userName }: { active: Secao; userName?: stri
           <Brand />
         </Link>
         <nav className="order-last flex w-full gap-5 text-[13px] sm:order-none sm:w-auto">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <Link
               key={item.id}
               href={item.href}

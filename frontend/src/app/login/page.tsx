@@ -4,7 +4,24 @@ import { FormEvent, Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import type { TwoFactorMethod } from "@/lib/capabilities";
+import { AuthCard } from "@/components/AuthCard";
 import { Brand } from "@/components/Brand";
+import { CodeField } from "@/components/CodeField";
+
+interface Challenge {
+  requires_2fa: true;
+  challenge_token: string;
+  method: TwoFactorMethod;
+}
+
+type LoginResult = Challenge | { requires_2fa?: undefined };
+
+const CODE_HINT: Record<TwoFactorMethod, string> = {
+  totp: "Abra o aplicativo autenticador e digite o código do CalcElétrica.",
+  email: "Digite o código enviado para o seu e-mail. Ele vale por 5 minutos.",
+  webhook_api: "Digite o código que você recebeu. Ele vale por 5 minutos.",
+};
 
 function LoginForm() {
   const router = useRouter();
@@ -18,6 +35,8 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [erro, setErro] = useState("");
   const [loading, setLoading] = useState(false);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [code, setCode] = useState("");
 
   function handleToggleMode() {
     const next = !isRegister;
@@ -37,16 +56,71 @@ function LoginForm() {
           body: JSON.stringify({ nome: nome.trim(), email: emailClean, password }),
         });
       }
-      await apiFetch("/v1/auth/login", {
+      const result = await apiFetch<LoginResult>("/v1/auth/login", {
         method: "POST",
         body: JSON.stringify({ email: emailClean, password }),
       });
+      if (result.requires_2fa) {
+        setCode("");
+        setChallenge(result);
+        return;
+      }
       router.push("/dashboard");
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível entrar.");
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleVerify(e: FormEvent) {
+    e.preventDefault();
+    if (!challenge) return;
+    setErro("");
+    setLoading(true);
+    try {
+      await apiFetch("/v1/auth/verify-2fa", {
+        method: "POST",
+        body: JSON.stringify({ challenge_token: challenge.challenge_token, code }),
+      });
+      router.push("/dashboard");
+    } catch (err) {
+      setCode("");
+      setErro(err instanceof Error ? err.message : "Não foi possível verificar o código.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (challenge) {
+    return (
+      <AuthCard title="Verificação em duas etapas" footer={false}>
+        <form onSubmit={handleVerify} className="mt-4 space-y-3.5">
+          <p className="text-[13px] text-ink-2">{CODE_HINT[challenge.method]}</p>
+          <CodeField value={code} onChange={setCode} autoFocus />
+
+          {erro && (
+            <p role="alert" className="notice notice-error">
+              {erro}
+            </p>
+          )}
+
+          <button type="submit" disabled={loading} className="btn btn-primary w-full">
+            {loading ? "Aguarde..." : "Verificar"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setErro("");
+              setChallenge(null);
+            }}
+            className="link text-xs"
+          >
+            Entrar novamente
+          </button>
+        </form>
+      </AuthCard>
+    );
   }
 
   return (
@@ -108,7 +182,13 @@ function LoginForm() {
                 onChange={(e) => setPassword(e.target.value)}
                 className="control"
               />
-              {isRegister && <p className="mt-1 text-xs text-ink-3">Mínimo de 8 caracteres.</p>}
+              {isRegister ? (
+                <p className="mt-1 text-xs text-ink-3">Mínimo de 8 caracteres.</p>
+              ) : (
+                <Link href="/esqueci-senha" className="link mt-1.5 inline-block text-xs">
+                  Esqueci minha senha
+                </Link>
+              )}
             </div>
 
             {erro && (

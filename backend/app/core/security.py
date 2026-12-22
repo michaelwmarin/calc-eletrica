@@ -38,10 +38,14 @@ def needs_rehash(hashed: str) -> bool:
         return False
 
 
+def hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode()).hexdigest()
+
+
 def generate_reset_token() -> tuple[str, str, datetime]:
-    """Retorna (token_em_texto_para_email, hash_para_banco, expiracao)."""
+    """Retorna (token_em_texto_para_email, hash_para_armazenar, expiracao)."""
     raw_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    token_hash = hash_reset_token(raw_token)
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.RESET_TOKEN_EXPIRE_MINUTES)
     return raw_token, token_hash, expires_at
 

@@ -90,7 +90,7 @@ def test_rotas_admin_exigem_autenticacao_e_role_admin() -> None:
     # Sem autenticação -> 401 (router-level require_admin bloqueia antes)
     assert client.get("/v1/admin/stats").status_code == 401
     assert client.get("/v1/admin/users").status_code == 401
-    assert client.patch("/v1/admin/users/u-2/active", json={"is_active": False}).status_code == 401
+    assert client.patch("/v1/admin/users/u-2/status", json={"is_active": False}).status_code == 401
 
     # Usuário comum (role="user") -> 403 + evento de auditoria admin.access_denied
     regular_user = SimpleNamespace(
@@ -138,6 +138,9 @@ def test_rota_admin_autoriza_role_admin() -> None:
         def __init__(self) -> None:
             self._vals = iter([10, 9, 25])
 
+        async def get(self, _model, _id):
+            return None
+
         async def execute(self, _stmt):
             return _FakeCountRes(next(self._vals))
 
@@ -153,7 +156,7 @@ def test_rota_admin_autoriza_role_admin() -> None:
         assert resp.json() == {"total_users": 10, "active_users": 9, "total_projects": 25}
         assert resp.headers.get("cache-control") == "no-store"
         # Mesmo como admin, PATCH sem CSRF deve ser bloqueado com 403
-        assert client.patch("/v1/admin/users/u-2/active", json={"is_active": False}).status_code == 403
+        assert client.patch("/v1/admin/users/u-2/status", json={"is_active": False}).status_code == 403
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_db, None)

@@ -10,6 +10,8 @@ from app.core.database import get_db
 from app.core.origin import is_origin_allowed
 from app.core.security import verify_csrf
 from app.models.user import User
+from app.services.system_settings import get_system_settings
+from app.services.twofa import active_method
 
 redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
 logger = logging.getLogger("calceletrica.security")
@@ -76,18 +78,23 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
     return user
 
 
+def enforce_origin(request: Request) -> None:
+    """Bloqueia requisições vindas de outra origem. Basta para rotas sem sessão, que não têm token CSRF."""
+    origin = request.headers.get("origin")
+    if origin and not is_origin_allowed(request, origin):
+        log_audit_event(
+            "auth.csrf_origin_blocked",
+            outcome="blocked",
+            request=request,
+            details={"origin": origin},
+            level=logging.WARNING,
+        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Origem não permitida.")
+
+
 async def enforce_csrf(request: Request):
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        origin = request.headers.get("origin")
-        if origin and not is_origin_allowed(request, origin):
-            log_audit_event(
-                "auth.csrf_origin_blocked",
-                outcome="blocked",
-                request=request,
-                details={"origin": origin},
-                level=logging.WARNING,
-            )
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Origem não permitida.")
+        enforce_origin(request)
 
         cookie_csrf = request.cookies.get("csrf_token")
         header_csrf = request.headers.get("X-CSRF-Token")
@@ -96,7 +103,11 @@ async def enforce_csrf(request: Request):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sessão inválida. Recarregue a página e tente novamente.")
 
 
-async def require_admin(request: Request, user: User = Depends(get_current_user)) -> User:
+async def require_admin(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> User:
     if user.role != "admin":
         log_audit_event(
             "admin.access_denied",
@@ -108,4 +119,11 @@ async def require_admin(request: Request, user: User = Depends(get_current_user)
             level=logging.WARNING,
         )
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acesso restrito.")
+
+    config = await get_system_settings(db)
+    if config.twofa_enabled and config.twofa_enforce_admin and active_method(config, user) is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ative a verificação em duas etapas em Minha conta para acessar a administração.",
+        )
     return user

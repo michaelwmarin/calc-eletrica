@@ -3,11 +3,12 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
-from app.api.v1 import admin, auth, logo, profile, projects
+from app.api.v1 import admin, auth, logo, profile, projects, twofa
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.core.origin import is_origin_allowed
 from app.models import project as _project_models  # noqa: F401
+from app.models import system_settings as _system_settings_models  # noqa: F401
 from app.models import user as _user_models  # noqa: F401
 
 logger = logging.getLogger("calceletrica.api")
@@ -33,6 +34,17 @@ async def lifespan(_: FastAPI):
         )
         await conn.execute(
             text("ALTER TABLE users ADD COLUMN IF NOT EXISTS rt_registro VARCHAR(60) NULL;")
+        )
+        await conn.execute(
+            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS twofa_enabled BOOLEAN NOT NULL DEFAULT FALSE;")
+        )
+        await conn.execute(
+            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS twofa_totp_secret_enc TEXT NULL;")
+        )
+        await conn.execute(text("INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;"))
+    if settings.SMTP_HOST and not settings.APP_PUBLIC_URL:
+        logger.warning(
+            "SMTP ativo sem APP_PUBLIC_URL: links de redefinição usarão o Host da requisição, que pode ser forjado."
         )
     yield
 
@@ -100,6 +112,7 @@ app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(logo.router)
 app.include_router(profile.router)
+app.include_router(twofa.router)
 app.include_router(admin.router)
 
 

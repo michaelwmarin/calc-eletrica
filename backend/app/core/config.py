@@ -1,9 +1,35 @@
+import re
+from email.utils import parseaddr
 from urllib.parse import urlparse
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_PLACEHOLDERS = ("troque", "substitua", "changeme", "example", "default_secret")
+
+_SENDER_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
+
+
+def normalize_public_url(value: str) -> str:
+    url = value.strip().rstrip("/")
+    if not url:
+        return ""
+    parsed = urlparse(url)
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or "@" in parsed.netloc
+        or parsed.path
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("O endereço público deve ter o formato https://dominio, sem caminho.")
+    return url
+
+
+def is_email_sender(value: str) -> bool:
+    """Aceita nome@dominio ou Nome <nome@dominio>."""
+    return bool(_SENDER_RE.match(parseaddr(value)[1]))
 
 
 class Settings(BaseSettings):
@@ -17,7 +43,14 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     REDIS_URL: str
     PAYMENT_WEBHOOK_SECRET: str
-    RESET_TOKEN_EXPIRE_MINUTES: int = Field(default=20, ge=5, le=60)
+    RESET_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=5, le=60)
+    APP_PUBLIC_URL: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_USE_TLS: bool = True
 
     @field_validator("SECRET_KEY")
     @classmethod
@@ -47,6 +80,11 @@ class Settings(BaseSettings):
                 raise ValueError(f"Origem inválida em ALLOWED_ORIGINS: {origin}")
         return v
 
+    @field_validator("APP_PUBLIC_URL")
+    @classmethod
+    def validate_public_url(cls, v: str) -> str:
+        return normalize_public_url(v)
+
     @field_validator("DEBUG")
     @classmethod
     def block_debug_in_prod(cls, v: bool, info) -> bool:
@@ -58,6 +96,8 @@ class Settings(BaseSettings):
     def validate_production_constraints(self) -> "Settings":
         if not self.ALLOW_SAME_ORIGIN and not self.cors_origins:
             raise ValueError("Configure ALLOWED_ORIGINS ou habilite ALLOW_SAME_ORIGIN.")
+        if self.SMTP_HOST and not (self.SMTP_FROM or self.SMTP_USER):
+            raise ValueError("Com SMTP_HOST definido, informe SMTP_FROM ou SMTP_USER.")
         if self.APP_ENV == "production":
             for origin in self.cors_origins:
                 if not origin.startswith("https://"):
@@ -66,6 +106,8 @@ class Settings(BaseSettings):
                     )
             if any(p in self.DATABASE_URL.lower() for p in _INSECURE_PLACEHOLDERS):
                 raise ValueError("DATABASE_URL contém valor de exemplo/placeholder em produção.")
+            if self.APP_PUBLIC_URL and not self.APP_PUBLIC_URL.startswith("https://"):
+                raise ValueError("Em produção, APP_PUBLIC_URL exige HTTPS.")
             parsed_redis = urlparse(self.REDIS_URL)
             if not parsed_redis.password:
                 raise ValueError("Em produção, REDIS_URL deve incluir autenticação por senha.")

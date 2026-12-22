@@ -124,7 +124,9 @@ class RedisRateLimiter:
         window_seconds: int,
         identifier: str | None = None,
         account_limit: int | None = None,
+        account_scope: str = "ip_id",
     ) -> RateLimitResult:
+        """account_scope: "ip_id" conta por IP + conta; "id" conta por conta, somando todos os IPs."""
         meta = extract_request_meta(request)
         ip = meta.get("ip") or "unknown"
 
@@ -160,8 +162,8 @@ class RedisRateLimiter:
                 acc_lim = account_limit if account_limit is not None else max(1, limit // 2)
                 id_res = await self.hit(
                     bucket,
-                    "ip_id",
-                    f"{ip}|{identifier}",
+                    account_scope,
+                    identifier if account_scope == "id" else f"{ip}|{identifier}",
                     limit=acc_lim,
                     window_seconds=window_seconds,
                 )
@@ -173,7 +175,7 @@ class RedisRateLimiter:
                         request=request,
                         details={
                             "bucket": bucket,
-                            "scope": "ip_id",
+                            "scope": account_scope,
                             "limit": acc_lim,
                             "window_s": window_seconds,
                         },
@@ -239,6 +241,58 @@ async def enforce_register_rate_limit(request: Request, email: str | None = None
         window_seconds=window_s,
         identifier=email,
         account_limit=limit,
+    )
+
+
+async def enforce_forgot_password_rate_limit(request: Request, email: str) -> None:
+    await rate_limiter.enforce(
+        request,
+        "forgot_password",
+        limit=_env_int("RATE_LIMIT_FORGOT_PASSWORD_MAX", 10),
+        window_seconds=_env_int("RATE_LIMIT_FORGOT_PASSWORD_WINDOW_S", 3600),
+        identifier=email,
+        account_limit=_env_int("RATE_LIMIT_FORGOT_PASSWORD_ACCOUNT_MAX", 3),
+        account_scope="id",
+    )
+
+
+async def enforce_reset_password_rate_limit(request: Request) -> None:
+    await rate_limiter.enforce(
+        request,
+        "reset_password",
+        limit=_env_int("RATE_LIMIT_RESET_PASSWORD_MAX", 10),
+        window_seconds=_env_int("RATE_LIMIT_RESET_PASSWORD_WINDOW_S", 900),
+    )
+
+
+async def enforce_2fa_send_rate_limit(request: Request, user_id: str) -> None:
+    await rate_limiter.enforce(
+        request,
+        "2fa_send",
+        limit=_env_int("RATE_LIMIT_2FA_SEND_MAX", 5) * 4,
+        window_seconds=_env_int("RATE_LIMIT_2FA_WINDOW_S", 900),
+        identifier=user_id,
+        account_limit=_env_int("RATE_LIMIT_2FA_SEND_MAX", 5),
+        account_scope="id",
+    )
+
+
+async def enforce_2fa_verify_rate_limit(request: Request, user_id: str) -> None:
+    """Soma as tentativas de todos os desafios da conta: pedir um novo código não zera a contagem."""
+    await rate_limiter.enforce(
+        request,
+        "2fa_verify",
+        limit=_env_int("RATE_LIMIT_2FA_VERIFY_MAX", 10) * 4,
+        window_seconds=_env_int("RATE_LIMIT_2FA_WINDOW_S", 900),
+        identifier=user_id,
+        account_limit=_env_int("RATE_LIMIT_2FA_VERIFY_MAX", 10),
+        account_scope="id",
+    )
+
+
+async def enforce_smtp_test_rate_limit(request: Request, user_id: str) -> None:
+    await rate_limiter.enforce(
+        request, "smtp_test", limit=5, window_seconds=300, identifier=user_id, account_limit=5
     )
 
 

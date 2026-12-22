@@ -113,6 +113,51 @@ Preencha `ALLOWED_ORIGINS` somente se um site em outro endereço precisar chamar
 
 Os dois scripts recarregam o Nginx sem derrubar o serviço. O `renew-ssl.sh` só troca o certificado quando há uma versão nova.
 
+### Painel do administrador
+
+Administradores veem o item "Configurações" no menu, com as abas E-mail (SMTP), 2FA e Usuários. Em Usuários é possível gerar links de redefinição, definir senhas, remover o 2FA e ativar, desativar ou excluir contas. A exclusão é definitiva e apaga também as obras do usuário. Para tornar uma conta administradora:
+
+```bash
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE users SET role = '"'"'admin'"'"' WHERE email = '"'"'voce@exemplo.com.br'"'"'"'
+```
+
+O backend não tem saída de rede por padrão. Para usar um servidor SMTP ou a API externa de 2FA, adicione ao `.env` e execute `docker compose up -d`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.smtp.yml
+```
+
+As senhas e tokens salvos no painel são criptografados com uma chave derivada do `SECRET_KEY`. Se ele for trocado, cadastre-os novamente.
+
+### Recuperação de senha
+
+O link "Esqueci minha senha" envia por e-mail um endereço temporário de uso único. Configure o SMTP no painel ou pelas variáveis `SMTP_*` do [.env.example](.env.example). O painel tem prioridade.
+
+> Preencha o endereço público do sistema sempre que usar SMTP. Sem ele, o link usa o endereço informado na requisição, e um atacante pode forjá-lo para capturar o token e assumir a conta.
+
+Sem SMTP, a tela orienta o usuário a procurar o administrador, que atende o pedido na aba Usuários ou pelo terminal do servidor:
+
+```bash
+./scripts/reset_password.sh usuario@exemplo.com.br https://calc.exemplo.com.br   # gera um link temporário
+./scripts/reset_password.sh usuario@exemplo.com.br --senha                       # define a nova senha
+```
+
+Toda redefinição encerra as sessões abertas da conta.
+
+### Verificação em duas etapas (2FA)
+
+Vem desligada. Depois que o administrador a ativa no painel, cada usuário a configura em "Minha conta". Há três provedores:
+
+- **Aplicativo autenticador (TOTP):** Google Authenticator, Authy e similares.
+- **E-mail:** código de 6 dígitos enviado pelo SMTP configurado.
+- **API externa:** o sistema envia um `POST` para a sua URL, com `Authorization: Bearer <token>` e o corpo `{"email", "name", "code", "expires_in"}`. A URL deve usar HTTPS e responder com status 2xx.
+
+Se um usuário perder o acesso ao segundo fator, ou se o envio de códigos falhar, desative-o na aba Usuários ou pelo terminal:
+
+```bash
+./scripts/reset_password.sh usuario@exemplo.com.br --desativar-2fa
+```
+
 ## Operação
 
 ```bash
@@ -137,8 +182,9 @@ A restauração **substitui os dados atuais do banco** e pede confirmação. Ela
 
 - Backend e frontend rodam sem root (`UID 10001`), com sistema de arquivos somente leitura e sem capabilities do Linux.
 - Somente o Nginx publica portas. PostgreSQL e Redis ficam restritos à rede interna do Compose.
-- Senhas com Argon2id, proteção CSRF e validação de origem.
-- Limite de requisições no Nginx e no Redis para login, cadastro, upload e geração de PDF.
+- Senhas com Argon2id, 2FA opcional, proteção CSRF e validação de origem.
+- Segredos de SMTP, API e 2FA criptografados no banco.
+- Limite de requisições no Nginx e no Redis para login, cadastro, recuperação de senha, códigos 2FA, upload e geração de PDF.
 - Logs de auditoria com segredos mascarados.
 
 Nunca versione `.env`, chaves privadas, certificados ou backups. Para relatar uma vulnerabilidade, siga o [SECURITY.md](SECURITY.md).
@@ -147,7 +193,7 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Para relatar um
 
 ### Testes
 
-O backend tem 53 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
+O backend tem 95 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build -t calc-eletrica-backend:latest backend

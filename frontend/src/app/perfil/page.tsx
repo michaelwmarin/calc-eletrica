@@ -2,15 +2,19 @@
 
 import Image from "next/image";
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
-import { ImageIcon, KeyRound, PenLine, Save, Trash2, Upload, UserRound, type LucideIcon } from "lucide-react";
+import { ImageIcon, KeyRound, PenLine, Save, Trash2, Upload, UserRound } from "lucide-react";
 import { apiFetch, apiUpload } from "@/lib/api";
+import { fetchCapabilities } from "@/lib/capabilities";
 import { AppHeader } from "@/components/AppHeader";
+import { PanelHead } from "@/components/PanelHead";
+import { TwoFactorSection } from "@/components/TwoFactorSection";
 
 interface UserProfile {
   id: string;
   nome: string;
   email: string;
   role: string;
+  is_admin: boolean;
   rt_nome: string | null;
   rt_registro: string | null;
 }
@@ -24,20 +28,6 @@ interface LogoStatus {
   has_logo: boolean;
   size_bytes: number | null;
   updated_at: number | null;
-}
-
-function PanelHead({ icone: Icone, titulo, descricao }: { icone: LucideIcon; titulo: string; descricao: string }) {
-  return (
-    <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-      <span className="icon-box" aria-hidden="true">
-        <Icone size={16} strokeWidth={1.75} />
-      </span>
-      <div>
-        <h2 className="panel-title">{titulo}</h2>
-        <p className="text-xs text-ink-3">{descricao}</p>
-      </div>
-    </div>
-  );
 }
 
 function FormFooter({ feedback, label }: { feedback: string; label: string }) {
@@ -59,6 +49,7 @@ export default function PerfilPage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [nome, setNome] = useState("");
+  const [twofaEnabled, setTwofaEnabled] = useState(false);
   const [accountFeedback, setAccountFeedback] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -77,10 +68,11 @@ export default function PerfilPage() {
 
     async function load() {
       try {
-        const [me, rt, logo] = await Promise.all([
+        const [me, rt, logo, capabilities] = await Promise.all([
           apiFetch<UserProfile>("/v1/auth/me"),
           apiFetch<RtProfile>("/v1/profile/rt"),
           apiFetch<LogoStatus>("/v1/profile/logo/status"),
+          fetchCapabilities(),
         ]);
         if (!active) return;
         setUser(me);
@@ -88,6 +80,7 @@ export default function PerfilPage() {
         setRtNome(rt.rt_nome ?? "");
         setRtRegistro(rt.rt_registro ?? "");
         setLogoStatus(logo);
+        setTwofaEnabled(capabilities.twofa_enabled);
       } catch (error) {
         if (active) setAccountFeedback(error instanceof Error ? error.message : "Não foi possível carregar os dados da conta.");
       } finally {
@@ -195,7 +188,7 @@ export default function PerfilPage() {
   if (loading) {
     return (
       <main className="min-h-screen">
-        <AppHeader active="conta" />
+        <AppHeader active="conta" isAdmin={false} />
         <p className="mx-auto max-w-[1400px] px-4 py-8 text-sm text-ink-3 sm:px-6">Carregando...</p>
       </main>
     );
@@ -203,7 +196,7 @@ export default function PerfilPage() {
 
   return (
     <main className="min-h-screen">
-      <AppHeader active="conta" userName={user?.nome} />
+      <AppHeader active="conta" userName={user?.nome} isAdmin={user?.is_admin ?? false} />
 
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
         <h1 className="text-2xl font-semibold tracking-tight">Minha conta</h1>
@@ -295,6 +288,8 @@ export default function PerfilPage() {
               </div>
             </div>
           </section>
+
+          {twofaEnabled && <TwoFactorSection />}
         </div>
       </div>
     </main>

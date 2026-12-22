@@ -1,0 +1,10 @@
+# Dá ao backend saída de rede para o servidor SMTP e a API externa de 2FA.
+# Ative no .env: COMPOSE_FILE=docker-compose.yml:docker-compose.smtp.yml
+services:
+  backend:
+    networks:
+      - internal_net
+      - smtp_net
+
+networks:
+  smtp_net:
