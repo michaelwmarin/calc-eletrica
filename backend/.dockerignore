@@ -1,0 +1,27 @@
+# Segredos, controle de versão e backups
+.git
+.gitignore
+.env
+.env.*
+backups/
+*.dump
+*.sql
+*.sql.gz
+*.tar.gz
+*.bak
+*.log
+*.tmp
+*.swp
+*.pem
+*.key
+
+# Cache, ambientes virtuais e artefatos de teste
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+data/
+tests/
+Dockerfile
+Dockerfile.test

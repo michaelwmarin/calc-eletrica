@@ -1,0 +1,55 @@
+# Segredos e ambiente
+.env
+.env.*
+!.env.example
+
+# Backups e dados persistentes
+backups/
+*.dump
+*.dump.sha256
+*.sql
+*.sql.gz
+*.bak
+*.old
+logos_*.tar.gz
+*.tar.gz.sha256
+backend/data/
+data/logos/
+*.log
+security-gitleaks.json
+security-report.xml
+
+# Certificados / chaves locais
+*.key
+*.pem
+infra/certs/*.pem
+infra/certs/*.key
+infra/certs/*.crt
+# Cópias temporárias da chave criadas por enable-ssl.sh e renew-ssl.sh
+infra/certs/.*.tmp.*
+infra/certbot/
+
+# Python / pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Next.js
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/
+frontend/out/
+*.tsbuildinfo
+
+# SO / temporários
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Capacitor / builds nativos locais
+frontend/android/.gradle/
+frontend/android/app/build/
+frontend/ios/App/Pods/

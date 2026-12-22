@@ -1,0 +1,6 @@
+FROM calc-eletrica-backend:latest
+USER root
+COPY requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt
+USER appuser
+

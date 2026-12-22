@@ -1,0 +1,294 @@
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import HTTPException, Request, status
+
+from app.core.audit import extract_request_meta, log_audit_event
+
+logger = logging.getLogger("calceletrica.security")
+
+_LUA_INCR_WITH_TTL = """
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+local ttl = redis.call('TTL', KEYS[1])
+return {current, ttl}
+"""
+
+
+def _hash_id(raw: str) -> str:
+    return hashlib.sha256(raw.strip().lower().encode("utf-8")).hexdigest()[:24]
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name, str(default))))
+    except ValueError:
+        return default
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass(frozen=True)
+class RateLimitResult:
+    allowed: bool
+    count: int
+    limit: int
+    remaining: int
+    retry_after: int
+
+
+class RedisRateLimiter:
+    def __init__(
+        self,
+        redis_client: Any = None,
+        *,
+        key_prefix: str = "rl",
+        fail_open: bool | None = None,
+    ) -> None:
+        self._client = redis_client
+        self._key_prefix = key_prefix
+        self._fail_open = fail_open
+
+    def set_client(self, redis_client: Any) -> None:
+        self._client = redis_client
+
+    @property
+    def fail_open(self) -> bool:
+        if self._fail_open is not None:
+            return self._fail_open
+        default_open = os.getenv("APP_ENV", "production").strip().lower() != "production"
+        return _env_bool("RATE_LIMIT_FAIL_OPEN", default_open)
+
+    async def _get_client(self) -> Any:
+        if self._client is not None:
+            return self._client
+        redis_url = os.getenv("REDIS_URL", "").strip()
+        if not redis_url:
+            raise RuntimeError("REDIS_URL não configurada")
+        import redis.asyncio as aioredis
+
+        self._client = aioredis.from_url(
+            redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+        return self._client
+
+    def build_key(self, bucket: str, scope: str, raw_identifier: str) -> str:
+        return f"{self._key_prefix}:{bucket}:{scope}:{_hash_id(raw_identifier)}"
+
+    async def hit(
+        self,
+        bucket: str,
+        scope: str,
+        raw_identifier: str,
+        *,
+        limit: int,
+        window_seconds: int,
+    ) -> RateLimitResult:
+        key = self.build_key(bucket, scope, raw_identifier)
+        client = await self._get_client()
+        raw_res = await client.eval(_LUA_INCR_WITH_TTL, 1, key, int(window_seconds))
+        count = int(raw_res[0])
+        ttl = int(raw_res[1])
+        retry_after = ttl if ttl > 0 else int(window_seconds)
+        allowed = count <= limit
+        return RateLimitResult(
+            allowed=allowed,
+            count=count,
+            limit=limit,
+            remaining=max(0, limit - count),
+            retry_after=retry_after,
+        )
+
+    async def enforce(
+        self,
+        request: Request,
+        bucket: str,
+        *,
+        limit: int,
+        window_seconds: int,
+        identifier: str | None = None,
+        account_limit: int | None = None,
+    ) -> RateLimitResult:
+        meta = extract_request_meta(request)
+        ip = meta.get("ip") or "unknown"
+
+        try:
+            ip_res = await self.hit(
+                bucket,
+                "ip",
+                ip,
+                limit=limit,
+                window_seconds=window_seconds,
+            )
+            if not ip_res.allowed:
+                log_audit_event(
+                    "rate_limit.blocked",
+                    outcome="blocked",
+                    actor_email=identifier,
+                    request=request,
+                    details={
+                        "bucket": bucket,
+                        "scope": "ip",
+                        "limit": limit,
+                        "window_s": window_seconds,
+                    },
+                    level=logging.WARNING,
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Muitas tentativas. Aguarde {ip_res.retry_after}s e tente novamente.",
+                    headers={"Retry-After": str(ip_res.retry_after)},
+                )
+
+            if identifier:
+                acc_lim = account_limit if account_limit is not None else max(1, limit // 2)
+                id_res = await self.hit(
+                    bucket,
+                    "ip_id",
+                    f"{ip}|{identifier}",
+                    limit=acc_lim,
+                    window_seconds=window_seconds,
+                )
+                if not id_res.allowed:
+                    log_audit_event(
+                        "rate_limit.blocked",
+                        outcome="blocked",
+                        actor_email=identifier,
+                        request=request,
+                        details={
+                            "bucket": bucket,
+                            "scope": "ip_id",
+                            "limit": acc_lim,
+                            "window_s": window_seconds,
+                        },
+                        level=logging.WARNING,
+                    )
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail=f"Muitas tentativas para esta conta. Aguarde {id_res.retry_after}s.",
+                        headers={"Retry-After": str(id_res.retry_after)},
+                    )
+                return id_res
+
+            return ip_res
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Falha no Redis para rate limit (%s): %s", bucket, exc)
+            if self.fail_open:
+                return RateLimitResult(
+                    allowed=True,
+                    count=0,
+                    limit=limit,
+                    remaining=limit,
+                    retry_after=0,
+                )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Serviço temporariamente indisponível. Tente novamente em instantes.",
+            )
+
+    async def reset(self, bucket: str, scope: str, raw_identifier: str) -> None:
+        try:
+            client = await self._get_client()
+            await client.delete(self.build_key(bucket, scope, raw_identifier))
+        except Exception as exc:
+            logger.warning("Não foi possível limpar chave de rate limit: %s", exc)
+
+
+rate_limiter = RedisRateLimiter()
+
+
+async def enforce_login_rate_limit(request: Request, email: str | None = None) -> None:
+    limit = _env_int("RATE_LIMIT_LOGIN_MAX", 10)
+    window_s = _env_int("RATE_LIMIT_LOGIN_WINDOW_S", 300)
+    acc_limit = _env_int("RATE_LIMIT_LOGIN_ACCOUNT_MAX", 5)
+    await rate_limiter.enforce(
+        request,
+        "login",
+        limit=limit,
+        window_seconds=window_s,
+        identifier=email,
+        account_limit=acc_limit,
+    )
+
+
+async def enforce_register_rate_limit(request: Request, email: str | None = None) -> None:
+    limit = _env_int("RATE_LIMIT_REGISTER_MAX", 5)
+    window_s = _env_int("RATE_LIMIT_REGISTER_WINDOW_S", 3600)
+    await rate_limiter.enforce(
+        request,
+        "register",
+        limit=limit,
+        window_seconds=window_s,
+        identifier=email,
+        account_limit=limit,
+    )
+
+
+async def enforce_profile_password_rate_limit(request: Request, user_id: str) -> None:
+    limit = _env_int("RATE_LIMIT_PROFILE_PASSWORD_MAX", 5)
+    window_s = _env_int("RATE_LIMIT_PROFILE_PASSWORD_WINDOW_S", 900)
+    await rate_limiter.enforce(
+        request,
+        "profile_password",
+        limit=limit,
+        window_seconds=window_s,
+        identifier=user_id,
+        account_limit=limit,
+    )
+
+
+async def enforce_upload_rate_limit(request: Request, user_id: str) -> None:
+    limit = _env_int("RATE_LIMIT_UPLOAD_MAX", 10)
+    window_s = _env_int("RATE_LIMIT_UPLOAD_WINDOW_S", 900)
+    await rate_limiter.enforce(
+        request,
+        "logo_upload",
+        limit=limit,
+        window_seconds=window_s,
+        identifier=user_id,
+        account_limit=limit,
+    )
+
+
+async def enforce_pdf_rate_limit(request: Request, user_id: str) -> None:
+    limit = _env_int("RATE_LIMIT_PDF_MAX", 20)
+    window_s = _env_int("RATE_LIMIT_PDF_WINDOW_S", 600)
+    await rate_limiter.enforce(
+        request,
+        "pdf_export",
+        limit=limit,
+        window_seconds=window_s,
+        identifier=user_id,
+        account_limit=limit,
+    )
+
+
+async def enforce_project_write_rate_limit(request: Request, user_id: str) -> None:
+    limit = _env_int("RATE_LIMIT_PROJECT_WRITE_MAX", 30)
+    window_s = _env_int("RATE_LIMIT_PROJECT_WRITE_WINDOW_S", 600)
+    await rate_limiter.enforce(
+        request,
+        "project_write",
+        limit=limit,
+        window_seconds=window_s,
+        identifier=user_id,
+        account_limit=limit,
+    )

@@ -1,0 +1,27 @@
+# Segredos, controle de versão e backups
+.git
+.gitignore
+.env
+.env.*
+backups/
+*.dump
+*.sql
+*.sql.gz
+*.tar.gz
+*.bak
+*.log
+*.tmp
+*.swp
+*.pem
+*.key
+
+# Build e dependências locais
+node_modules
+.next
+out
+android
+ios
+*.tsbuildinfo
+README.md
+AGENTS.md
+Dockerfile
