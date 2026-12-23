@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -32,9 +31,13 @@ function lookupAdmin(): Promise<boolean> {
 }
 
 export function AppHeader({ active, userName, isAdmin }: { active: Secao; userName?: string; isAdmin?: boolean }) {
-  const router = useRouter();
   const [saindo, setSaindo] = useState(false);
   const [lookedUp, setLookedUp] = useState(false);
+
+  // O Next.js oculta a página ao navegar, sem desmontá-la: sem isto, "Saindo..." sobreviveria.
+  useLayoutEffect(() => {
+    return () => setSaindo(false);
+  }, []);
 
   useEffect(() => {
     if (isAdmin !== undefined) return;
@@ -51,9 +54,14 @@ export function AppHeader({ active, userName, isAdmin }: { active: Secao; userNa
     setSaindo(true);
     try {
       await apiFetch("/v1/auth/logout", { method: "POST" });
+    } catch {
+      // Sessão já expirada ou servidor indisponível: segue para o login do mesmo jeito
     } finally {
       adminLookup = null;
-      router.push("/login");
+      setSaindo(false);
+      // Recarrega a página para descartar da memória os dados da sessão encerrada
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
     }
   }
 

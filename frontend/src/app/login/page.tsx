@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Suspense, useState } from "react";
+import { FormEvent, Suspense, useLayoutEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -37,6 +37,16 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [code, setCode] = useState("");
+
+  // O Next.js oculta a página ao navegar, sem desmontá-la: a senha e o código não podem ficar na memória.
+  useLayoutEffect(() => {
+    return () => {
+      setPassword("");
+      setShowPassword(false);
+      setCode("");
+      setChallenge(null);
+    };
+  }, []);
 
   function handleToggleMode() {
     const next = !isRegister;

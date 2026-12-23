@@ -116,6 +116,7 @@ function PasswordModal({ user, onClose, onSaved }: { user: AdminUser; onClose: (
       onSaved();
     } catch (error) {
       setErro(errorText(error));
+    } finally {
       setBusy(false);
     }
   }
@@ -194,6 +195,7 @@ function DeleteModal({ user, onClose, onDeleted }: { user: AdminUser; onClose: (
       onDeleted();
     } catch (error) {
       setErro(errorText(error));
+    } finally {
       setBusy(false);
     }
   }
