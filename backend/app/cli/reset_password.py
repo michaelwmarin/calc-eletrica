@@ -2,14 +2,14 @@
 
 import argparse
 import asyncio
-import logging
 import sys
 
 from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.api.deps import redis_client, revoke_other_user_sessions
-from app.core.audit import get_audit_logger, log_audit_event
+from app.cli import audit_to_container_log
+from app.core.audit import log_audit_event
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.core.security import hash_password
@@ -18,17 +18,6 @@ from app.models.user import User
 from app.schemas.auth import ResetPasswordRequest
 from app.services.system_settings import get_system_settings
 from app.services.password_reset import build_reset_link, create_reset_token, revoke_reset_token
-
-
-def _audit_to_container_log() -> None:
-    """Envia a auditoria ao log do container, e não ao terminal de quem executa o comando."""
-    try:
-        stream = open("/proc/1/fd/2", "w", encoding="utf-8")
-    except OSError:
-        return
-    for handler in get_audit_logger().handlers:
-        if type(handler) is logging.StreamHandler:
-            handler.setStream(stream)
 
 
 async def run(email: str, base_url: str, set_password: bool, disable_2fa: bool) -> int:
@@ -102,7 +91,7 @@ def main() -> int:
     parser.add_argument("--set-password", action="store_true", help="lê a nova senha da entrada padrão")
     parser.add_argument("--disable-2fa", action="store_true")
     args = parser.parse_args()
-    _audit_to_container_log()
+    audit_to_container_log()
     return asyncio.run(run(args.email, args.url, args.set_password, args.disable_2fa))
 
 

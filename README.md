@@ -40,7 +40,8 @@ O `setup.sh`:
 
 1. cria o `.env` com segredos aleatórios fortes e permissão `600`;
 2. gera um certificado TLS autoassinado em `infra/certs/`;
-3. baixa as imagens do GitHub Container Registry (GHCR), grava essa escolha em `COMPOSE_FILE` no `.env` e sobe os 5 containers: Nginx, frontend, backend, PostgreSQL e Redis.
+3. baixa as imagens do GitHub Container Registry (GHCR), grava essa escolha em `COMPOSE_FILE` no `.env` e sobe os 5 containers: Nginx, frontend, backend, PostgreSQL e Redis;
+4. cria a conta administradora `admin@calceletrica.com`, se o banco ainda não tiver nenhuma, e mostra a senha no terminal.
 
 Depois, siga os [primeiros passos](#primeiros-passos).
 
@@ -50,7 +51,7 @@ Se o `.env` e os certificados já existirem, também é possível subir sem o sc
 docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 ```
 
-Nesse caso, repita os dois `-f` nos demais comandos ou adicione ao `.env`:
+Nesse caso, a conta administradora não é criada automaticamente: depois de subir, execute `docker compose exec backend python -m app.cli.create_admin`. Repita também os dois `-f` nos demais comandos ou adicione ao `.env`:
 
 ```dotenv
 COMPOSE_FILE=docker-compose.yml:docker-compose.ghcr.yml
@@ -174,11 +175,30 @@ python -m app.cli.reset_password --url https://calc.exemplo.com.br -- usuario@ex
 
 Com Docker, abra `https://localhost` ou `https://IP-DO-SERVIDOR`. O navegador mostra um aviso de segurança porque o certificado é autoassinado. Sem Docker, abra o domínio configurado no proxy. Em seguida:
 
-1. crie sua conta pela tela de cadastro;
-2. [torne sua conta administradora](#painel-do-administrador), para configurar e-mail e 2FA e gerenciar usuários;
-3. com Docker, [use um domínio próprio](#domínio-próprio-com-lets-encrypt) com certificado válido.
+1. entre com a [conta administradora inicial](#conta-administradora-inicial);
+2. altere a senha em "Minha conta";
+3. ative o [2FA](#verificação-em-duas-etapas-2fa) no painel e depois em "Minha conta", de preferência com um aplicativo autenticador;
+4. com Docker, [use um domínio próprio](#domínio-próprio-com-lets-encrypt) com certificado válido.
 
-O `setup.sh` pode ser executado novamente: os segredos do `.env` e os certificados existentes são preservados. Para incluir um domínio ou IP no certificado autoassinado, informe-os na primeira execução:
+#### Conta administradora inicial
+
+Na primeira instalação, o `./setup.sh`, com ou sem `--pull`, cria a conta `admin@calceletrica.com` com uma senha aleatória de 16 caracteres. O endereço de acesso, o e-mail e a senha aparecem no terminal ao concluir.
+
+- **A senha é exibida uma única vez.** O banco guarda apenas o hash, e ela não é gravada em arquivos nem em logs. Se o script for executado sem um terminal, como em uma automação, a senha não é exibida.
+- **Se perder a senha,** defina outra com `./scripts/reset_password.sh admin@calceletrica.com --senha`.
+- **Se já houver um administrador,** nada é criado nem alterado. O script apenas informa que ele existe.
+
+Sem Docker, crie a conta com o backend já iniciado. Execute em `backend/`, com o ambiente virtual ativado e as variáveis exportadas:
+
+```bash
+python -m app.cli.create_admin
+```
+
+> `admin@calceletrica.com` serve para entrar no sistema e não corresponde a uma caixa de e-mail sua. Antes de configurar o SMTP, crie uma conta com o seu e-mail, [torne-a administradora](#painel-do-administrador) e desative a conta inicial. Caso contrário, links de redefinição de senha e códigos de 2FA por e-mail dessa conta seriam enviados a um endereço que você não controla.
+
+#### Executar o setup novamente
+
+O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificados e as contas existentes são preservados. Para incluir um domínio ou IP no certificado autoassinado, informe-os na primeira execução:
 
 ```bash
 TLS_DOMAIN=calc.exemplo.com.br TLS_IP=203.0.113.10 ./setup.sh --pull
@@ -272,7 +292,7 @@ Os dois scripts recarregam o Nginx sem derrubar o serviço. O `renew-ssl.sh` só
 
 ### Painel do administrador
 
-O painel fica em `/admin/configuracoes`, no item "Configurações" do menu, e só abre para contas com `role = 'admin'`. Nenhuma conta nasce administradora: crie a sua pela tela de cadastro e promova-a no servidor, trocando o e-mail:
+O painel fica em `/admin/configuracoes`, no item "Configurações" do menu, e só abre para contas com `role = 'admin'`. O `setup.sh` cria a [primeira delas](#conta-administradora-inicial). As contas criadas pela tela de cadastro são comuns. Para tornar uma delas administradora, execute no servidor, trocando o e-mail:
 
 ```bash
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE users SET role = '"'"'admin'"'"' WHERE email = '"'"'voce@exemplo.com.br'"'"'"'
@@ -386,7 +406,7 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Para relatar um
 
 ### Testes
 
-O backend tem 95 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
+O backend tem 99 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build -t calc-eletrica-backend:latest backend

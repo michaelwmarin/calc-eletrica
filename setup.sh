@@ -38,8 +38,8 @@ require_cmd() {
   fi
 }
 
-env_compose_file() {
-  grep -E '^COMPOSE_FILE=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true
+env_value() {
+  grep -E "^$1=" "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d "\"'" || true
 }
 
 # Grava COMPOSE_FILE no .env sem tocar nas demais linhas; valor vazio remove a linha
@@ -53,6 +53,77 @@ save_compose_file() {
     END { if (value != "") print "COMPOSE_FILE=" value }
   ' "$ENV_FILE" > "$tmp"
   mv "$tmp" "$ENV_FILE"
+}
+
+# Endereço mais provável de acesso: domínio ou IP informados, endereço público do .env ou IP do servidor
+access_url() {
+  local host="${TLS_DOMAIN:-${TLS_IP:-}}" public_url
+  public_url="$(env_value APP_PUBLIC_URL)"
+  if [[ -z "$host" && -n "$public_url" ]]; then
+    echo "${public_url%/}"
+    return
+  fi
+  [[ -n "$host" ]] || host="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+  [[ "$host" != *:* ]] || host="[$host]"
+  echo "https://${host:-localhost}"
+}
+
+# Cria a conta administradora se o banco não tiver nenhuma. Não interrompe o setup: o sistema já está no ar.
+create_initial_admin() {
+  local output
+  echo "[+] Verificando a conta administradora..."
+  if ! docker compose up -d --no-build --wait --wait-timeout 180 backend ||
+    ! output="$(docker compose exec -T backend python -m app.cli.create_admin </dev/null)"; then
+    ADMIN_STATUS="error"
+    return
+  fi
+  ADMIN_STATUS="$(sed -n 's/^status=//p' <<<"$output")"
+  ADMIN_EMAIL="$(sed -n 's/^email=//p' <<<"$output")"
+  ADMIN_PASSWORD="$(sed -n 's/^password=//p' <<<"$output")"
+}
+
+print_credentials() {
+  cat <<CREDENTIALS
+
+============================================================
+  CONTA ADMINISTRADORA CRIADA
+============================================================
+  Endereço: $(access_url)
+  E-mail:   $ADMIN_EMAIL
+  Senha:    $1
+
+  Guarde a senha agora: ela não será exibida novamente.
+  Após o primeiro login, altere a senha em "Minha conta" e
+  ative a verificação em duas etapas (2FA): primeiro em
+  "Configurações", depois em "Minha conta".
+============================================================
+
+CREDENTIALS
+}
+
+report_admin() {
+  case "$ADMIN_STATUS" in
+    created)
+      # Direto no terminal, para a senha não ir parar em arquivo se a saída for redirecionada
+      if (: >/dev/tty) 2>/dev/null; then
+        print_credentials "$ADMIN_PASSWORD" >/dev/tty
+      else
+        print_credentials "(não exibida: a execução não tem um terminal)"
+        echo "Para definir a senha, execute em um terminal: ./scripts/reset_password.sh $ADMIN_EMAIL --senha"
+      fi
+      ;;
+    exists)
+      echo "[OK] O banco já possui administrador configurado."
+      ;;
+    email_taken)
+      echo "Aviso: não há administrador, e admin@calceletrica.com já pertence a uma conta comum, que não foi alterada." >&2
+      echo "Para promover uma conta, veja \"Painel do administrador\" no README.md." >&2
+      ;;
+    *)
+      echo "Aviso: não foi possível verificar ou criar a conta administradora." >&2
+      echo "Confira 'docker compose logs backend' e a versão da imagem, e execute o setup novamente." >&2
+      ;;
+  esac
 }
 
 require_cmd openssl
@@ -132,7 +203,7 @@ fi
 
 # 3. Garantir diretório webroot do Certbot e subir a stack
 mkdir -p "$ROOT_DIR/infra/certbot/www"
-SAVED_COMPOSE_FILE="$(env_compose_file)"
+SAVED_COMPOSE_FILE="$(env_value COMPOSE_FILE)"
 
 if [[ "$USE_PULL" == true ]]; then
   # Mantém os overrides já ativos, como o docker-compose.smtp.yml
@@ -176,5 +247,9 @@ else
   docker compose up -d --build
 fi
 
+# 4. Criar a conta administradora inicial (idempotente — nunca altera contas existentes)
+create_initial_admin
+
 echo "[OK] Setup concluído. Status dos serviços:"
 docker compose ps
+report_admin
