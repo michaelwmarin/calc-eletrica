@@ -446,19 +446,6 @@ O Nginx publica a API em `/api/v1/`. A documentação interativa do FastAPI (`/d
 
 A configuração base do Capacitor está em [frontend/capacitor.config.ts](frontend/capacitor.config.ts). O aplicativo carrega a interface do servidor definido em `CAPACITOR_SERVER_URL`. Os projetos nativos de Android e iOS ainda não fazem parte do repositório.
 
-### Integração contínua
-
-O [workflow de CI](.github/workflows/ci.yml) executa ESLint, TypeScript, build do frontend, `pytest` e build das imagens Docker a cada push ou pull request para `main`.
-
-O [workflow de publicação](.github/workflows/docker-publish.yml) envia as imagens para o GHCR:
-
-| Evento | Tags publicadas |
-| --- | --- |
-| Push na `main` | `latest` e `sha-<commit>` |
-| Tag `v1.2.3` | `1.2.3`, `1.2` e `sha-<commit>` |
-
-As imagens são `ghcr.io/michaelwmarin/calc-eletrica-backend` e `ghcr.io/michaelwmarin/calc-eletrica-frontend`. A publicação também pode ser iniciada manualmente na aba Actions. Ela não espera o resultado do CI.
-
 ## Contribuição
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): como propor mudanças.
