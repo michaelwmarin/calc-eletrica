@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CopyPlus, Plus, Search, Trash2 } from "lucide-react";
@@ -62,6 +62,22 @@ export default function DashboardPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const closeTemplateModal = useCallback(() => {
+    setSelectedTpl(null);
+    setTplNomeObra("");
+    setErroTpl("");
+  }, []);
+
+  // Ao navegar, o Next.js oculta a página sem desmontá-la (cacheComponents) e o estado sobrevive.
+  // A limpeza roda ao ocultar, para o modal não reaparecer aberto nem os botões travados em "Criando...".
+  useLayoutEffect(() => {
+    return () => {
+      closeTemplateModal();
+      setCreatingTpl(false);
+      setCreating(false);
+    };
+  }, [closeTemplateModal]);
+
   useEffect(() => {
     let active = true;
 
@@ -90,14 +106,11 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!selectedTpl) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !creatingTpl) {
-        setSelectedTpl(null);
-        setErroTpl("");
-      }
+      if (e.key === "Escape" && !creatingTpl) closeTemplateModal();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedTpl, creatingTpl]);
+  }, [selectedTpl, creatingTpl, closeTemplateModal]);
 
   const totalCircuitos = projects.reduce((acc, p) => acc + getCircuitCount(p), 0);
 
@@ -130,9 +143,11 @@ export default function DashboardPage() {
           tensao_nominal: tensao,
         }),
       });
+      setNomeObra("");
       router.push(`/projeto/${created.id}`);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível criar a obra.");
+    } finally {
       setCreating(false);
     }
   }
@@ -152,9 +167,11 @@ export default function DashboardPage() {
         method: "POST",
         body: JSON.stringify({ nome_obra: trimmed }),
       });
+      closeTemplateModal();
       router.push(`/projeto/${created.id}`);
     } catch (err) {
       setErroTpl(err instanceof Error ? err.message : "Não foi possível criar a obra.");
+    } finally {
       setCreatingTpl(false);
     }
   }
@@ -409,10 +426,7 @@ export default function DashboardPage() {
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/40 p-4"
           onClick={() => {
-            if (!creatingTpl) {
-              setSelectedTpl(null);
-              setErroTpl("");
-            }
+            if (!creatingTpl) closeTemplateModal();
           }}
         >
           <form
@@ -458,10 +472,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 disabled={creatingTpl}
-                onClick={() => {
-                  setSelectedTpl(null);
-                  setErroTpl("");
-                }}
+                onClick={closeTemplateModal}
                 className="btn"
               >
                 Cancelar
