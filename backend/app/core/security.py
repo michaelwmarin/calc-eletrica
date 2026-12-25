@@ -50,8 +50,21 @@ def generate_reset_token() -> tuple[str, str, datetime]:
     return raw_token, token_hash, expires_at
 
 
+def _expire_session_cookies(response: Response, path: str) -> None:
+    response.delete_cookie("session_id", path=path, secure=True, httponly=True, samesite="lax")
+    response.delete_cookie("csrf_token", path=path, secure=True, httponly=False, samesite="lax")
+
+
+def _expire_root_cookies(response: Response) -> None:
+    """Remove os cookies de quando o sistema ficava na raiz: enviados junto, prevaleceriam sobre os do prefixo."""
+    if settings.BASE_PATH:
+        _expire_session_cookies(response, "/")
+
+
 def set_session_cookies(response: Response, session_token: str) -> str:
     csrf_token = secrets.token_urlsafe(32)
+    path = settings.BASE_PATH or "/"
+    _expire_root_cookies(response)
     response.set_cookie(
         key="session_id",
         value=session_token,
@@ -59,7 +72,7 @@ def set_session_cookies(response: Response, session_token: str) -> str:
         secure=True,
         samesite="lax",
         max_age=60 * 60 * 8,
-        path="/",
+        path=path,
     )
     response.set_cookie(
         key="csrf_token",
@@ -68,14 +81,14 @@ def set_session_cookies(response: Response, session_token: str) -> str:
         secure=True,
         samesite="lax",
         max_age=60 * 60 * 8,
-        path="/",
+        path=path,
     )
     return csrf_token
 
 
 def clear_session_cookies(response: Response) -> None:
-    response.delete_cookie("session_id", path="/", secure=True, httponly=True, samesite="lax")
-    response.delete_cookie("csrf_token", path="/", secure=True, httponly=False, samesite="lax")
+    _expire_root_cookies(response)
+    _expire_session_cookies(response, settings.BASE_PATH or "/")
 
 
 def verify_csrf(cookie_token: str | None, header_token: str | None) -> bool:

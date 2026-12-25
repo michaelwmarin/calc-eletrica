@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, BASE_PATH } from "@/lib/api";
 import { Brand } from "@/components/Brand";
 
 type Secao = "obras" | "diagramas" | "conta" | "configuracoes";
@@ -61,7 +61,7 @@ export function AppHeader({ active, userName, isAdmin }: { active: Secao; userNa
       setSaindo(false);
       // Recarrega a página para descartar da memória os dados da sessão encerrada
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/login");
+      window.location.assign(`${BASE_PATH}/login`);
     }
   }
 

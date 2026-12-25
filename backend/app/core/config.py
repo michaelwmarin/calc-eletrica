@@ -27,6 +27,20 @@ def normalize_public_url(value: str) -> str:
     return url
 
 
+_BASE_PATH_RE = re.compile(r"(/[A-Za-z0-9][A-Za-z0-9_.-]*)+")
+
+
+def normalize_base_path(value: str) -> str:
+    """Retorna "" para a raiz ou "/prefixo", sem barra final."""
+    path = value.strip().strip("/")
+    if not path:
+        return ""
+    path = f"/{path}"
+    if not _BASE_PATH_RE.fullmatch(path):
+        raise ValueError("BASE_PATH deve ser vazio ou um caminho simples, como /eletrica.")
+    return path
+
+
 def is_email_sender(value: str) -> bool:
     """Aceita nome@dominio ou Nome <nome@dominio>."""
     return bool(_SENDER_RE.match(parseaddr(value)[1]))
@@ -45,6 +59,7 @@ class Settings(BaseSettings):
     PAYMENT_WEBHOOK_SECRET: str
     RESET_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=5, le=60)
     APP_PUBLIC_URL: str = ""
+    BASE_PATH: str = ""
     SMTP_HOST: str = ""
     SMTP_PORT: int = Field(default=587, ge=1, le=65535)
     SMTP_USER: str = ""
@@ -84,6 +99,11 @@ class Settings(BaseSettings):
     @classmethod
     def validate_public_url(cls, v: str) -> str:
         return normalize_public_url(v)
+
+    @field_validator("BASE_PATH")
+    @classmethod
+    def validate_base_path(cls, v: str) -> str:
+        return normalize_base_path(v)
 
     @field_validator("DEBUG")
     @classmethod

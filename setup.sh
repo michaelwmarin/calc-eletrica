@@ -55,17 +55,25 @@ save_compose_file() {
   mv "$tmp" "$ENV_FILE"
 }
 
+# Prefixo do endereço: vazio para a raiz ou, por exemplo, /eletrica. O ambiente prevalece sobre o .env, como no Compose
+base_path() {
+  local path="${BASE_PATH-$(env_value BASE_PATH)}"
+  path="$(sed -E 's#^[[:space:]/]+##; s#[[:space:]/]+$##' <<<"$path")"
+  echo "${path:+/$path}"
+}
+
 # Endereço mais provável de acesso: domínio ou IP informados, endereço público do .env ou IP do servidor
 access_url() {
-  local host="${TLS_DOMAIN:-${TLS_IP:-}}" public_url
+  local host="${TLS_DOMAIN:-${TLS_IP:-}}" public_url base_path
+  base_path="$(base_path)"
   public_url="$(env_value APP_PUBLIC_URL)"
   if [[ -z "$host" && -n "$public_url" ]]; then
-    echo "${public_url%/}"
+    echo "${public_url%/}${base_path}"
     return
   fi
   [[ -n "$host" ]] || host="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   [[ "$host" != *:* ]] || host="[$host]"
-  echo "https://${host:-localhost}"
+  echo "https://${host:-localhost}${base_path}"
 }
 
 # Cria a conta administradora se o banco não tiver nenhuma. Não interrompe o setup: o sistema já está no ar.
@@ -206,6 +214,12 @@ mkdir -p "$ROOT_DIR/infra/certbot/www"
 SAVED_COMPOSE_FILE="$(env_value COMPOSE_FILE)"
 
 if [[ "$USE_PULL" == true ]]; then
+  if [[ -n "$(base_path)" ]]; then
+    echo "Erro: a imagem pronta do frontend só funciona na raiz, e BASE_PATH=$(base_path) exige compilar." >&2
+    echo "Execute ./setup.sh sem --pull; nenhum container foi alterado." >&2
+    exit 1
+  fi
+
   # Mantém os overrides já ativos, como o docker-compose.smtp.yml
   FILES="${COMPOSE_FILE:-$SAVED_COMPOSE_FILE}"
   if [[ -z "$FILES" ]]; then
@@ -232,7 +246,9 @@ if [[ "$USE_PULL" == true ]]; then
   echo "[+] Subindo stack Docker Compose (imagens prontas)..."
   docker compose up -d --no-build
   # O Nginx guarda o IP dos containers, que muda quando eles são recriados
-  docker compose restart nginx
+  if docker compose ps --status running --services | grep -x nginx >/dev/null; then
+    docker compose restart nginx
+  fi
 else
   if [[ ":$SAVED_COMPOSE_FILE:" == *":$GHCR_COMPOSE:"* ]]; then
     FILES=":$SAVED_COMPOSE_FILE:"

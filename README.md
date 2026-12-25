@@ -273,6 +273,20 @@ Com `ALLOW_SAME_ORIGIN=true`, valor padrão, a aplicação funciona por qualquer
 
 Preencha `ALLOWED_ORIGINS` somente se um site em outro endereço precisar chamar a API. Em produção, essas origens devem usar HTTPS e não podem conter `*`.
 
+### Endereço com prefixo (`BASE_PATH`)
+
+Por padrão, `BASE_PATH` fica vazio e o sistema abre na raiz, em `https://servidor/`. Não é preciso configurar nada.
+
+Defina um prefixo somente se o servidor já tiver um proxy reverso que divida o mesmo endereço entre vários sistemas:
+
+```dotenv
+BASE_PATH=/eletrica
+```
+
+- **Exige build local.** O prefixo é gravado no frontend durante o build. Execute `./setup.sh`, sem `--pull`, e repita ao mudar o valor. As imagens prontas do GHCR funcionam apenas na raiz.
+- **O proxy fica por sua conta.** O Nginx deste repositório atende só a raiz. No seu proxy, envie `/eletrica/api/` ao backend sem o prefixo `/eletrica/api`, e `/eletrica` ao frontend com o caminho inteiro.
+- **`APP_PUBLIC_URL` continua sem caminho,** como `https://calc.exemplo.com.br`. O prefixo é acrescentado aos links de redefinição de senha.
+
 ### Domínio próprio com Let's Encrypt
 
 1. Crie um registro DNS do tipo A apontando o domínio para o IP público do servidor e libere as portas 80 e 443.
@@ -406,7 +420,7 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Para relatar um
 
 ### Testes
 
-O backend tem 99 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
+O backend tem 118 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build -t calc-eletrica-backend:latest backend

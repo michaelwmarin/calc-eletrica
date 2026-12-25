@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { ImageIcon, KeyRound, PenLine, Save, Trash2, Upload, UserRound } from "lucide-react";
-import { apiFetch, apiUpload } from "@/lib/api";
+import { API_BASE, apiFetch, apiUpload } from "@/lib/api";
 import { fetchCapabilities } from "@/lib/capabilities";
 import { AppHeader } from "@/components/AppHeader";
 import { PanelHead } from "@/components/PanelHead";
@@ -257,7 +257,7 @@ export default function PerfilPage() {
               <div className="flex h-20 w-52 items-center justify-center rounded-lg border border-dashed border-line-strong bg-canvas p-2 text-xs text-ink-3">
                 {logoStatus?.has_logo ? (
                   <Image
-                    src={`/api/v1/profile/logo?t=${logoStatus.updated_at ?? 0}`}
+                    src={`${API_BASE}/v1/profile/logo?t=${logoStatus.updated_at ?? 0}`}
                     alt="Logo da empresa"
                     width={192}
                     height={64}

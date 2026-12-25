@@ -2,7 +2,7 @@
 
 import { FileDown, FileText, Save, Upload } from "lucide-react";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
-import { apiDownloadBlob, apiFetch, apiUpload } from "@/lib/api";
+import { API_BASE, apiDownloadBlob, apiFetch, apiUpload } from "@/lib/api";
 
 interface LogoStatus {
   has_logo: boolean;
@@ -491,7 +491,7 @@ export function ProjectReportActions({ projectId, nomeObra }: ProjectReportActio
                 <div className="flex h-20 w-52 items-center justify-center rounded border border-line bg-white p-2 text-xs text-ink-3">
                   {status.has_logo && status.updated_at ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/api/v1/profile/logo?t=${status.updated_at}`} alt="Logo da empresa" className="max-h-16 max-w-full object-contain" />
+                    <img src={`${API_BASE}/v1/profile/logo?t=${status.updated_at}`} alt="Logo da empresa" className="max-h-16 max-w-full object-contain" />
                   ) : (
                     "Nenhuma logo cadastrada"
                   )}

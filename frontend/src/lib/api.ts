@@ -1,4 +1,6 @@
-const API_BASE = "/api";
+// O Next só acrescenta o prefixo em <Link> e no router; URLs montadas à mão precisam dele
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+export const API_BASE = `${BASE_PATH}/api`;
 
 function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;

@@ -41,7 +41,7 @@ async def revoke_reset_token(redis: Any, user_id: str) -> None:
 
 
 def build_reset_link(base_url: str, raw_token: str) -> str:
-    return f"{base_url.rstrip('/')}/redefinir-senha?token={raw_token}"
+    return f"{base_url.rstrip('/')}{settings.BASE_PATH}/redefinir-senha?token={raw_token}"
 
 
 async def send_reset_link(redis: Any, smtp: SmtpConfig, user_id: str, email: str, base_url: str | None) -> None:
