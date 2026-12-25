@@ -14,7 +14,7 @@ from app.api.deps import (
     revoke_other_user_sessions,
     unregister_user_session,
 )
-from app.core.audit import extract_request_meta, log_audit_event
+from app.core.audit import log_audit_event
 from app.core.database import get_db
 from app.core.origin import get_public_base_url
 from app.core.rate_limit import (
@@ -25,6 +25,9 @@ from app.core.rate_limit import (
     enforce_register_rate_limit,
     enforce_reset_password_rate_limit,
     rate_limiter,
+    record_login_failure,
+    remember_login_network,
+    reset_login_limits,
 )
 from app.core.security import (
     clear_session_cookies,
@@ -106,8 +109,8 @@ async def register(
 
 
 async def _start_session(request: Request, response: Response, user: User, details: dict) -> None:
-    ip = extract_request_meta(request).get("ip") or "unknown"
-    await rate_limiter.reset("login", "ip_id", f"{ip}|{user.email}")
+    await reset_login_limits(request, user.email)
+    await remember_login_network(request, user.email)
 
     old_session = request.cookies.get("session_id")
     if old_session:
@@ -147,6 +150,7 @@ async def login(
         password_ok = False
 
     if not user or not user.is_active or not password_ok:
+        await record_login_failure(email_norm)
         reason = (
             "user_not_found"
             if not user
@@ -333,8 +337,7 @@ async def reset_password(
     user.password_hash = hash_password(payload.new_password)
     await db.commit()
     revoked = await revoke_other_user_sessions(user.id)
-    ip = extract_request_meta(request).get("ip") or "unknown"
-    await rate_limiter.reset("login", "ip_id", f"{ip}|{user.email}")
+    await reset_login_limits(request, user.email, failures=True)
 
     log_audit_event(
         "auth.password_reset_completed",

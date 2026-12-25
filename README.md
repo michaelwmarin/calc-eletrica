@@ -287,6 +287,16 @@ BASE_PATH=/eletrica
 - **O proxy fica por sua conta.** O Nginx deste repositório atende só a raiz. No seu proxy, envie `/eletrica/api/` ao backend sem o prefixo `/eletrica/api`, e `/eletrica` ao frontend com o caminho inteiro.
 - **`APP_PUBLIC_URL` continua sem caminho,** como `https://calc.exemplo.com.br`. O prefixo é acrescentado aos links de redefinição de senha.
 
+### Limite de tentativas de login
+
+| Contagem | Limite padrão |
+| --- | --- |
+| Por IP | 10 tentativas em 5 minutos |
+| Por IP e conta | 5 tentativas em 5 minutos |
+| Por conta, somando todos os IPs | 50 senhas erradas em 15 minutos |
+
+Endereços IPv6 são agrupados por `/64`, a faixa que um único cliente costuma controlar. O limite por conta termina sozinho em até 15 minutos, é zerado quando a senha é redefinida pelo link e não se aplica às redes em que a conta entrou nos últimos 30 dias. Assim, errar a senha de alguém de propósito não impede essa pessoa de entrar de onde costuma acessar.
+
 ### Domínio próprio com Let's Encrypt
 
 1. Crie um registro DNS do tipo A apontando o domínio para o IP público do servidor e libere as portas 80 e 443.
@@ -420,7 +430,7 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Para relatar um
 
 ### Testes
 
-O backend tem 118 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
+O backend tem 136 testes automatizados com `pytest`. Para executá-los em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build -t calc-eletrica-backend:latest backend

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import logging
 import os
 from dataclasses import dataclass
@@ -24,6 +25,20 @@ return {current, ttl}
 
 def _hash_id(raw: str) -> str:
     return hashlib.sha256(raw.strip().lower().encode("utf-8")).hexdigest()[:24]
+
+
+def client_network(ip: str | None) -> str:
+    """Endereço usado nas chaves de limite: IPv4 inteiro ou o /64 do IPv6, que um só cliente controla."""
+    raw = (ip or "").strip()
+    try:
+        address = ipaddress.ip_address(raw)
+    except ValueError:
+        return raw or "unknown"
+    if address.version == 4:
+        return str(address)
+    if address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    return str(ipaddress.IPv6Network((int(address), 64), strict=False))
 
 
 def _env_int(name: str, default: int) -> int:
@@ -128,7 +143,7 @@ class RedisRateLimiter:
     ) -> RateLimitResult:
         """account_scope: "ip_id" conta por IP + conta; "id" conta por conta, somando todos os IPs."""
         meta = extract_request_meta(request)
-        ip = meta.get("ip") or "unknown"
+        ip = client_network(meta.get("ip"))
 
         try:
             ip_res = await self.hit(
@@ -229,6 +244,81 @@ async def enforce_login_rate_limit(request: Request, email: str | None = None) -
         identifier=email,
         account_limit=acc_limit,
     )
+    if email:
+        await _enforce_login_failure_cap(request, email)
+
+
+# Teto de falhas por conta, somando todos os IPs: contém ataques distribuídos.
+# O bloqueio é temporário e não vale para redes em que a conta já entrou; sem essa exceção,
+# bastaria errar a senha de alguém de propósito para mantê-lo fora do sistema.
+_FAILURES_BUCKET = "login_failures"
+_KNOWN_NETWORK_TTL_S = 30 * 24 * 60 * 60
+
+
+def _known_network_key(request: Request, email: str) -> str:
+    network = client_network(extract_request_meta(request).get("ip"))
+    return rate_limiter.build_key("login_known", "ip_id", f"{network}|{email}")
+
+
+async def _enforce_login_failure_cap(request: Request, email: str) -> None:
+    limit = _env_int("RATE_LIMIT_LOGIN_FAILURES_MAX", 50)
+    key = rate_limiter.build_key(_FAILURES_BUCKET, "id", email)
+    try:
+        client = await rate_limiter._get_client()
+        if int(await client.get(key) or 0) < limit or await client.get(_known_network_key(request, email)):
+            return
+        retry_after = max(1, int(await client.ttl(key)))
+    except Exception as exc:
+        logger.warning("Falha no Redis para rate limit (%s): %s", _FAILURES_BUCKET, exc)
+        if rate_limiter.fail_open:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Serviço temporariamente indisponível. Tente novamente em instantes.",
+        )
+    log_audit_event(
+        "rate_limit.blocked",
+        outcome="blocked",
+        actor_email=email,
+        request=request,
+        details={"bucket": _FAILURES_BUCKET, "scope": "id", "limit": limit},
+        level=logging.WARNING,
+    )
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Muitas tentativas para esta conta. Aguarde {retry_after}s ou redefina a senha.",
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+async def record_login_failure(email: str) -> None:
+    """Conta só senhas erradas. Tentativas já bloqueadas não chegam aqui e não prolongam o bloqueio."""
+    try:
+        await rate_limiter.hit(
+            _FAILURES_BUCKET,
+            "id",
+            email,
+            limit=_env_int("RATE_LIMIT_LOGIN_FAILURES_MAX", 50),
+            window_seconds=_env_int("RATE_LIMIT_LOGIN_FAILURES_WINDOW_S", 900),
+        )
+    except Exception as exc:
+        logger.warning("Não foi possível registrar a falha de login: %s", exc)
+
+
+async def remember_login_network(request: Request, email: str) -> None:
+    try:
+        client = await rate_limiter._get_client()
+        await client.setex(_known_network_key(request, email), _KNOWN_NETWORK_TTL_S, "1")
+    except Exception as exc:
+        logger.warning("Não foi possível registrar a rede do login: %s", exc)
+
+
+async def reset_login_limits(request: Request, email: str, *, failures: bool = False) -> None:
+    """Zera a contagem deste IP para a conta e, após a troca da senha, também a de falhas da conta."""
+    network = client_network(extract_request_meta(request).get("ip"))
+    await rate_limiter.reset("login", "ip_id", f"{network}|{email}")
+    if failures:
+        await rate_limiter.reset(_FAILURES_BUCKET, "id", email)
 
 
 async def enforce_register_rate_limit(request: Request, email: str | None = None) -> None:
