@@ -8,21 +8,45 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  IMAGE_PREFIX: ghcr.io/michaelwmarin/calc-eletrica
+  # Usadas nos rótulos (build) e nas tags (publish). "latest" acompanha a main; uma tag de versão não a altera
+  TAG_RULES: |
+    type=raw,value=latest,enable={{is_default_branch}}
+    type=semver,pattern={{version}}
+    type=semver,pattern={{major}}.{{minor}}
+    type=sha
+
 jobs:
-  publish:
-    name: ${{ matrix.component }}
-    runs-on: ubuntu-latest
+  checks:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  # Cada arquitetura usa um runner nativo e envia a imagem sem tag, só pelo digest.
+  # Se o runner ubuntu-24.04-arm não estiver disponível para a conta, o job fica na fila e nada é publicado.
+  build:
+    name: ${{ matrix.component }} (${{ matrix.arch }})
+    needs: checks
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
         component: [backend, frontend]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
 
@@ -37,22 +61,91 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/michaelwmarin/calc-eletrica-${{ matrix.component }}
-          # "latest" acompanha a main; uma tag de versão não a altera
-          flavor: |
-            latest=false
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha
+          images: ${{ env.IMAGE_PREFIX }}-${{ matrix.component }}
+          flavor: latest=false
+          tags: ${{ env.TAG_RULES }}
 
-      - uses: docker/build-push-action@v7
+      - id: build
+        uses: docker/build-push-action@v7
         with:
           context: ./${{ matrix.component }}
           file: ./${{ matrix.component }}/Dockerfile
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.component }}
-          cache-to: type=gha,scope=${{ matrix.component }},mode=max
+          outputs: type=image,name=${{ env.IMAGE_PREFIX }}-${{ matrix.component }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }},mode=max
+
+      # Um arquivo vazio, cujo nome é o digest sem o prefixo sha256:
+      - name: Guardar o digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.component }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # Só roda se os quatro builds passarem: une as arquiteturas e cria as tags. No GHCR, as imagens de cada
+  # arquitetura aparecem sem tag. O manifesto depende delas: não as apague.
+  publish:
+    name: ${{ matrix.component }} (manifesto multi-arch)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, frontend]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digests-${{ matrix.component }}-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_PREFIX }}-${{ matrix.component }}
+          flavor: latest=false
+          tags: ${{ env.TAG_RULES }}
+
+      # Confere as duas arquiteturas antes de mover as tags
+      - name: Criar o manifesto
+        env:
+          IMAGE: ${{ env.IMAGE_PREFIX }}-${{ matrix.component }}
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          mapfile -t digests < <(find "$RUNNER_TEMP/digests" -type f -printf '%f\n')
+          mapfile -t tags <<< "$IMAGE_TAGS"
+          sources=("${digests[@]/#/$IMAGE@sha256:}")
+
+          platforms="$(docker buildx imagetools create --dry-run "${sources[@]}" \
+            | jq -r '.manifests[].platform | "\(.os)/\(.architecture)"' \
+            | grep -v '^unknown/' | sort | paste -sd ' ')"
+          if [ "$platforms" != "linux/amd64 linux/arm64" ]; then
+            echo "::error::Arquiteturas inesperadas no manifesto: $platforms"
+            exit 1
+          fi
+
+          docker buildx imagetools create "${tags[@]/#/--tag=}" "${sources[@]}"
+          docker buildx imagetools inspect "${tags[0]}"

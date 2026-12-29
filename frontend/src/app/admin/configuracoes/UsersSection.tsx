@@ -1,9 +1,10 @@
 "use client";
 
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { Check, Copy, Search } from "lucide-react";
+import { Check, Copy, Search, UserPlus } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { fmtNum } from "@/lib/format";
+import { PasswordField } from "@/components/PasswordField";
 
 interface AdminUser {
   id: string;
@@ -27,8 +28,10 @@ function errorText(error: unknown): string {
 }
 
 function fetchUsers(query: string, offset: number): Promise<AdminUser[]> {
-  const params = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), offset: String(offset) });
-  return apiFetch<AdminUser[]>(`/v1/admin/users?${params}`);
+  return apiFetch<AdminUser[]>("/v1/admin/users/search", {
+    method: "POST",
+    body: JSON.stringify({ q: query, limit: PAGE_SIZE, offset }),
+  });
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -180,6 +183,70 @@ function PasswordModal({ user, onClose, onSaved }: { user: AdminUser; onClose: (
   );
 }
 
+function CreateModal({ onClose, onCreated }: { onClose: () => void; onCreated: (user: AdminUser) => void }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState("user");
+  const [erro, setErro] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setErro("");
+    setBusy(true);
+    try {
+      onCreated(
+        await apiFetch<AdminUser>("/v1/admin/users", {
+          method: "POST",
+          body: JSON.stringify({ name: name.trim(), email: email.trim(), password, role }),
+        })
+      );
+    } catch (error) {
+      setErro(errorText(error));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Novo usuário" onClose={onClose}>
+      <form onSubmit={handleSubmit}>
+        <div className="space-y-3 p-4">
+          <label className="field">
+            Nome completo
+            <input autoFocus required minLength={2} maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} className="control" />
+          </label>
+          <label className="field">
+            E-mail
+            <input required type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} className="control" />
+          </label>
+          <PasswordField label="Senha inicial" value={password} onChange={setPassword} isNew />
+          <label className="field">
+            Perfil
+            <select value={role} onChange={(e) => setRole(e.target.value)} className="control">
+              <option value="user">Usuário</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </label>
+          {erro && (
+            <p role="alert" className="notice notice-error">
+              {erro}
+            </p>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+          <button type="button" onClick={onClose} className="btn">
+            Cancelar
+          </button>
+          <button type="submit" disabled={busy} className="btn btn-primary">
+            Criar usuário
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function DeleteModal({ user, onClose, onDeleted }: { user: AdminUser; onClose: () => void; onDeleted: () => void }) {
   const [typed, setTyped] = useState("");
   const [erro, setErro] = useState("");
@@ -248,6 +315,7 @@ export function UsersSection({ currentUserId }: { currentUserId: string }) {
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [link, setLink] = useState<{ user: AdminUser; link: ResetLink } | null>(null);
   const [passwordUser, setPasswordUser] = useState<AdminUser | null>(null);
+  const [creating, setCreating] = useState(false);
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
 
   useEffect(() => {
@@ -386,17 +454,23 @@ export function UsersSection({ currentUserId }: { currentUserId: string }) {
     <section className="panel">
       <div className="panel-head">
         <h2 className="panel-title">Usuários</h2>
-        <div className="relative w-full sm:w-72">
-          <Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" />
-          <input
-            type="search"
-            aria-label="Buscar por nome ou e-mail"
-            placeholder="Buscar por nome ou e-mail"
-            maxLength={120}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="control mt-0 pl-9"
-          />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative w-full sm:w-72">
+            <Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" />
+            <input
+              type="search"
+              aria-label="Buscar por nome ou e-mail"
+              placeholder="Buscar por nome ou e-mail"
+              maxLength={120}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="control mt-0 pl-9"
+            />
+          </div>
+          <button type="button" onClick={() => setCreating(true)} className="btn btn-primary">
+            <UserPlus size={16} aria-hidden="true" />
+            Novo usuário
+          </button>
         </div>
       </div>
 
@@ -461,6 +535,16 @@ export function UsersSection({ currentUserId }: { currentUserId: string }) {
       )}
 
       {link && <LinkModal user={link.user} link={link.link} onClose={() => setLink(null)} />}
+      {creating && (
+        <CreateModal
+          onClose={() => setCreating(false)}
+          onCreated={(user) => {
+            setUsers((prev) => [user, ...(prev ?? [])]);
+            setAviso(`Conta de ${user.name} criada.`);
+            setCreating(false);
+          }}
+        />
+      )}
       {deletingUser && (
         <DeleteModal
           user={deletingUser}

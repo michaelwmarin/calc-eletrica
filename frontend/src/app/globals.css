@@ -246,6 +246,11 @@
     color: #15803d;
   }
 
+  .badge-red {
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
+  }
+
   .badge-outline {
     background: transparent;
     box-shadow: inset 0 0 0 1px var(--color-line-strong);

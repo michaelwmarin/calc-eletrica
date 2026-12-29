@@ -2,11 +2,14 @@
 
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
-import { Mail, Save, Send, ShieldCheck } from "lucide-react";
+import { Mail, Save, Send, ShieldCheck, UserPlus } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import type { TwoFactorMethod } from "@/lib/capabilities";
+import { refreshCapabilities, type TwoFactorMethod } from "@/lib/capabilities";
 import { AppHeader } from "@/components/AppHeader";
 import { PanelHead } from "@/components/PanelHead";
+import { type Feedback, FeedbackLine, failure } from "./feedback";
+import { AuditSection } from "./AuditSection";
+import { LegalSection } from "./LegalSection";
 import { UsersSection } from "./UsersSection";
 
 interface SystemSettings {
@@ -23,29 +26,16 @@ interface SystemSettings {
   has_smtp_password: boolean;
   has_twofa_api_token: boolean;
   smtp_source: "database" | "env" | null;
-}
-
-interface Feedback {
-  text: string;
-  error?: boolean;
+  /** null: sem escolha no painel, vale o arquivo .env */
+  public_registration_enabled: boolean | null;
+  public_registration_effective: boolean;
+  public_registration_default: boolean;
 }
 
 const SAVED_SECRET = "••••••••";
 
 function save(fields: object) {
   return apiFetch<SystemSettings>("/v1/admin/settings", { method: "PUT", body: JSON.stringify(fields) });
-}
-
-function failure(error: unknown): Feedback {
-  return { text: error instanceof Error ? error.message : "Não foi possível concluir.", error: true };
-}
-
-function FeedbackLine({ feedback }: { feedback: Feedback | null }) {
-  return (
-    <p role="status" className={"mr-auto text-xs " + (feedback?.error ? "text-danger" : "text-ink-2")}>
-      {feedback?.text}
-    </p>
-  );
 }
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: (value: boolean) => void; children: ReactNode }) {
@@ -262,12 +252,57 @@ function TwoFactorSettings({ settings, onSaved }: { settings: SystemSettings; on
   );
 }
 
-type Tab = "smtp" | "2fa" | "usuarios";
+function RegistrationSection({ settings, onSaved }: { settings: SystemSettings; onSaved: (value: SystemSettings) => void }) {
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function change(value: boolean | null) {
+    setFeedback(null);
+    setBusy(true);
+    try {
+      const saved = await save({ public_registration_enabled: value });
+      onSaved(saved);
+      refreshCapabilities();
+      setFeedback({ text: saved.public_registration_effective ? "Cadastro público ativado." : "Cadastro público desativado." });
+    } catch (error) {
+      setFeedback(failure(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <PanelHead icone={UserPlus} titulo="Cadastro público" descricao="Permite que qualquer visitante crie a própria conta." />
+      <div className="space-y-4 p-5">
+        <fieldset disabled={busy}>
+          <Check checked={settings.public_registration_effective} onChange={change}>
+            Permitir cadastro público
+          </Check>
+        </fieldset>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <FeedbackLine feedback={feedback} />
+          {settings.public_registration_enabled === null ? (
+            <span className="text-xs text-ink-3">Valor definido no arquivo .env</span>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => change(null)} className="btn btn-sm">
+              Usar o valor do .env ({settings.public_registration_default ? "ativado" : "desativado"})
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+type Tab = "smtp" | "2fa" | "usuarios" | "legal" | "auditoria";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "smtp", label: "E-mail (SMTP)" },
   { id: "2fa", label: "2FA" },
   { id: "usuarios", label: "Usuários" },
+  { id: "legal", label: "Privacidade" },
+  { id: "auditoria", label: "Auditoria" },
 ];
 
 export default function AdminSettingsPage() {
@@ -296,7 +331,7 @@ export default function AdminSettingsPage() {
   }, []);
 
   return (
-    <main className="min-h-screen">
+    <main className="flex-1">
       <AppHeader active="configuracoes" userName={user?.nome} isAdmin={user?.is_admin ?? false} />
 
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
@@ -313,7 +348,7 @@ export default function AdminSettingsPage() {
           </div>
         ) : settings && user ? (
           <>
-            <div className="segmented mt-4">
+            <div className="segmented mt-4 flex-wrap">
               {TABS.map((item) => (
                 <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => setTab(item.id)}>
                   {item.label}
@@ -327,8 +362,17 @@ export default function AdminSettingsPage() {
             <div className="mt-4 max-w-3xl" hidden={tab !== "2fa"}>
               <TwoFactorSettings settings={settings} onSaved={setSettings} />
             </div>
-            {tab === "usuarios" && (
+            <div className="mt-4 max-w-3xl" hidden={tab !== "legal"}>
+              <LegalSection />
+            </div>
+            {tab === "auditoria" && (
               <div className="mt-4">
+                <AuditSection />
+              </div>
+            )}
+            {tab === "usuarios" && (
+              <div className="mt-4 space-y-4">
+                <RegistrationSection settings={settings} onSaved={setSettings} />
                 <UsersSection currentUserId={user.id} />
               </div>
             )}

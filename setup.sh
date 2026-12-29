@@ -11,25 +11,101 @@ CERT_FULLCHAIN="$CERTS_DIR/fullchain.pem"
 CERT_PRIVKEY="$CERTS_DIR/privkey.pem"
 GHCR_COMPOSE="docker-compose.ghcr.yml"
 USE_PULL=false
+DEFAULT_URL="https://localhost"
+# Opcionais, só para criar o .env: opção da linha de comando, variável de ambiente, pergunta no terminal ou padrão
+PUBLIC_URL_INPUT="${PUBLIC_APP_URL:-}"
+CORS_INPUT="${CORS_ORIGINS:-}"
+# Também opcionais, lidas somente do ambiente
+REGISTRATION_INPUT="${ALLOW_PUBLIC_REGISTRATION:-false}"
+LEGAL_VARS=(LEGAL_OPERATOR_NAME LEGAL_CONTACT_EMAIL LEGAL_DOCUMENT LEGAL_VERSION)
 
 usage() {
   cat <<'USAGE'
-Uso: ./setup.sh [--pull]
+Uso: ./setup.sh [--pull] [--url ENDEREÇO] [--cors-origins LISTA]
 
-  (sem opções)  constrói as imagens neste servidor e sobe o sistema
-  --pull        baixa as imagens prontas do GHCR e sobe o sistema sem compilar
-  -h, --help    mostra esta ajuda
+  (sem opções)          constrói as imagens neste servidor e sobe o sistema
+  --pull                baixa as imagens prontas do GHCR e sobe o sistema sem compilar
+  --url ENDEREÇO        endereço público, como https://calc.exemplo.com.br (PUBLIC_APP_URL)
+  --cors-origins LISTA  origens que podem chamar a API, separadas por vírgula, sem * (CORS_ORIGINS)
+  -h, --help            mostra esta ajuda
+
+O endereço e as origens só são usados ao criar o .env. Também podem vir das variáveis de
+ambiente PUBLIC_APP_URL e CORS_ORIGINS. Sem eles, o script pergunta, se houver um terminal,
+ou usa https://localhost.
+
+Outras variáveis de ambiente gravadas no .env novo:
+  ALLOW_PUBLIC_REGISTRATION  true abre o cadastro a qualquer visitante (padrão: false)
+  LEGAL_OPERATOR_NAME, LEGAL_CONTACT_EMAIL, LEGAL_DOCUMENT, LEGAL_VERSION
+                             responsável, contato e versão dos termos; são dados públicos
+Todas podem ser mudadas depois no painel, em Configurações.
 USAGE
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --pull) USE_PULL=true ;;
+    --url|--cors-origins)
+      if [[ -z "${2:-}" || "$2" == --* ]]; then
+        echo "Erro: $1 exige um valor." >&2
+        exit 2
+      fi
+      if [[ "$1" == --url ]]; then PUBLIC_URL_INPUT="$2"; else CORS_INPUT="$2"; fi
+      shift
+      ;;
+    --url=?*) PUBLIC_URL_INPUT="${1#*=}" ;;
+    --cors-origins=?*) CORS_INPUT="${1#*=}" ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Erro: opção desconhecida: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
+
+# Valida e normaliza https://host[:porta], as mesmas regras do backend em produção
+normalize_url() {
+  local url
+  url="$(sed -E 's#^[[:space:]]+##; s#[[:space:]/]+$##' <<<"$1")"
+  if [[ ! "$url" =~ ^https://([A-Za-z0-9_.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$ ]]; then
+    echo "Erro: endereço inválido: '$1'. Use o formato https://dominio, sem caminho." >&2
+    return 1
+  fi
+  echo "$url"
+}
+
+# Lista separada por vírgulas; "*" é recusado porque a API usa cookies de sessão
+normalize_origins() {
+  local items item result=""
+  if [[ "$1" == *"*"* ]]; then
+    echo "Erro: CORS_ORIGINS não pode conter '*'. Informe cada origem, como https://app.exemplo.com.br." >&2
+    return 1
+  fi
+  IFS=, read -r -a items <<<"$1"
+  for item in "${items[@]}"; do
+    [[ -n "${item//[[:space:]]/}" ]] || continue
+    item="$(normalize_url "$item")" || return 1
+    result="${result:+$result,}$item"
+  done
+  if [[ -z "$result" ]]; then
+    echo "Erro: CORS_ORIGINS não contém nenhuma origem." >&2
+    return 1
+  fi
+  echo "$result"
+}
+
+# Pergunta no terminal até receber um valor válido; Enter aceita o padrão
+ask() {
+  local prompt="$1" default="$2" normalize="$3" answer
+  while true; do
+    read -r -p "$prompt [$default]: " answer || answer=""
+    if answer="$("$normalize" "${answer:-$default}")"; then
+      echo "$answer"
+      return
+    fi
+  done
+}
+
+# Recusa valores inválidos antes de criar ou alterar qualquer coisa
+[[ -z "$PUBLIC_URL_INPUT" ]] || PUBLIC_URL_INPUT="$(normalize_url "$PUBLIC_URL_INPUT")" || exit 2
+[[ -z "$CORS_INPUT" ]] || CORS_INPUT="$(normalize_origins "$CORS_INPUT")" || exit 2
 
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -66,14 +142,45 @@ base_path() {
 access_url() {
   local host="${TLS_DOMAIN:-${TLS_IP:-}}" public_url base_path
   base_path="$(base_path)"
-  public_url="$(env_value APP_PUBLIC_URL)"
-  if [[ -z "$host" && -n "$public_url" ]]; then
+  public_url="$(env_value PUBLIC_APP_URL)"
+  [[ -n "$public_url" ]] || public_url="$(env_value APP_PUBLIC_URL)"
+  if [[ -z "$host" && -n "$public_url" && "${public_url%/}" != "$DEFAULT_URL" ]]; then
     echo "${public_url%/}${base_path}"
     return
   fi
   [[ -n "$host" ]] || host="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   [[ "$host" != *:* ]] || host="[$host]"
   echo "https://${host:-localhost}${base_path}"
+}
+
+# Cria as tabelas em um banco vazio. Um banco com dados só é migrado por scripts/migrate_db.sh, que faz o backup antes.
+prepare_database() {
+  local output status
+  echo "[+] Verificando o banco de dados..."
+  # --no-recreate e --no-deps: não mexe nos containers que já existem
+  if ! docker compose up -d --no-build --no-recreate --wait --wait-timeout 180 postgres ||
+    ! output="$(docker compose run --rm --no-deps -T backend python -m app.cli.migrate status </dev/null)"; then
+    echo "Erro: não foi possível consultar o banco; ele não foi alterado, e a aplicação não foi atualizada." >&2
+    echo "Confira 'docker compose logs postgres', as senhas do .env e a versão da imagem do backend." >&2
+    exit 1
+  fi
+  status="$(sed -n 's/^status=//p' <<<"$output")"
+  case "$status" in
+    empty)
+      echo "[+] Criando as tabelas..."
+      docker compose run --rm --no-deps -T backend alembic upgrade head </dev/null
+      ;;
+    current|newer)
+      echo "[OK] O banco não tem migrações pendentes."
+      ;;
+    *)
+      echo "Aviso: o banco já tem dados e precisa ser migrado antes de iniciar esta versão." >&2
+      echo "Ele não foi alterado, e a aplicação não foi atualizada. Execute, nesta ordem:" >&2
+      echo "  ./scripts/migrate_db.sh   # faz o backup e aplica as migrações" >&2
+      echo "  ./setup.sh$([[ "$USE_PULL" == false ]] || echo " --pull")" >&2
+      exit 1
+      ;;
+  esac
 }
 
 # Cria a conta administradora se o banco não tiver nenhuma. Não interrompe o setup: o sistema já está no ar.
@@ -134,6 +241,32 @@ report_admin() {
   esac
 }
 
+report_origins() {
+  cat <<'ORIGINS'
+
+Origens permitidas (CORS):
+  - Com ALLOW_SAME_ORIGIN=true, o padrão, o acesso por HTTPS já funciona em qualquer
+    domínio ou IP deste servidor. Não é preciso alterar CORS_ORIGINS.
+  - Preencha CORS_ORIGINS no .env se um site em outro endereço precisar chamar a API,
+    ou se usar ALLOW_SAME_ORIGIN=false. Use HTTPS e não use "*".
+  - Para aplicar uma mudança no .env: docker compose up -d backend
+ORIGINS
+}
+
+# Um valor para o .env, entre aspas duplas; recusa o que o Compose ou o sed interpretariam
+legal_value() {
+  local name="$1" value="$2"
+  if [[ "$value" == *[\"\\\$\`]* || "$value" == *[[:cntrl:]]* ]]; then
+    echo "Erro: $name não pode conter aspas duplas, crase, \\, \$ nem quebras de linha." >&2
+    return 1
+  fi
+  if [[ "$name" == LEGAL_VERSION && ${#value} -gt 32 ]]; then
+    echo "Erro: LEGAL_VERSION deve ter no máximo 32 caracteres." >&2
+    return 1
+  fi
+  [[ -z "$value" ]] || printf '"%s"' "$(sed 's/[&|]/\\&/g' <<<"$value")"
+}
+
 require_cmd openssl
 require_cmd docker
 
@@ -145,11 +278,33 @@ fi
 # 1. Gerar .env a partir de .env.example (idempotente — nunca sobrescreve .env existente)
 if [[ -f "$ENV_FILE" ]]; then
   echo "[OK] .env já existe — preservado sem alterações."
+  if [[ -n "$PUBLIC_URL_INPUT$CORS_INPUT" ]]; then
+    echo "Aviso: o endereço e as origens informados não foram gravados. Para mudá-los, edite PUBLIC_APP_URL e CORS_ORIGINS no .env." >&2
+  fi
+  if ! grep -q '^ALLOW_PUBLIC_REGISTRATION=' "$ENV_FILE"; then
+    echo "Aviso: o .env não define ALLOW_PUBLIC_REGISTRATION. O cadastro público fica fechado, a menos que o painel o libere." >&2
+  fi
 else
   if [[ ! -f "$ENV_EXAMPLE" ]]; then
     echo "Erro: arquivo $ENV_EXAMPLE não encontrado." >&2
     exit 1
   fi
+
+  if [[ -t 0 && -t 2 ]]; then
+    [[ -n "$PUBLIC_URL_INPUT" ]] || PUBLIC_URL_INPUT="$(ask "Endereço público do sistema" "$DEFAULT_URL" normalize_url)"
+    [[ -n "$CORS_INPUT" ]] || CORS_INPUT="$(ask "Origens permitidas (CORS), separadas por vírgula" "$PUBLIC_URL_INPUT" normalize_origins)"
+  fi
+  PUBLIC_URL_INPUT="${PUBLIC_URL_INPUT:-$DEFAULT_URL}"
+  CORS_INPUT="${CORS_INPUT:-$PUBLIC_URL_INPUT}"
+  if [[ "$REGISTRATION_INPUT" != true && "$REGISTRATION_INPUT" != false ]]; then
+    echo "Erro: ALLOW_PUBLIC_REGISTRATION deve ser true ou false." >&2
+    exit 1
+  fi
+  LEGAL_EDITS=()
+  for name in "${LEGAL_VARS[@]}"; do
+    value="$(legal_value "$name" "${!name:-}")" || exit 1
+    LEGAL_EDITS+=(-e "s|^${name}=.*|${name}=${value}|")
+  done
 
   echo "[+] Gerando .env com segredos aleatórios fortes a partir de .env.example..."
   SECRET_KEY="$(openssl rand -hex 32)"
@@ -170,6 +325,10 @@ else
       -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql+asyncpg://calc_app_user:${POSTGRES_PASSWORD}@postgres:5432/calc_eletrica|" \
       -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=${REDIS_PASSWORD}|" \
       -e "s|^REDIS_URL=.*|REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0|" \
+      -e "s|^PUBLIC_APP_URL=.*|PUBLIC_APP_URL=${PUBLIC_URL_INPUT}|" \
+      -e "s|^CORS_ORIGINS=.*|CORS_ORIGINS=${CORS_INPUT}|" \
+      -e "s|^ALLOW_PUBLIC_REGISTRATION=.*|ALLOW_PUBLIC_REGISTRATION=${REGISTRATION_INPUT}|" \
+      "${LEGAL_EDITS[@]}" \
       "$ENV_EXAMPLE" > "$TMP_ENV"
     chmod 600 "$TMP_ENV"
     mv "$TMP_ENV" "$ENV_FILE"
@@ -243,6 +402,7 @@ if [[ "$USE_PULL" == true ]]; then
     echo "[OK] COMPOSE_FILE=$FILES gravado no .env."
   fi
 
+  prepare_database
   echo "[+] Subindo stack Docker Compose (imagens prontas)..."
   docker compose up -d --no-build
   # O Nginx guarda o IP dos containers, que muda quando eles são recriados
@@ -259,8 +419,11 @@ else
     save_compose_file "$FILES"
     echo "[OK] $GHCR_COMPOSE retirado do .env: as imagens serão compiladas neste servidor."
   fi
-  echo "[+] Subindo stack Docker Compose (build + start)..."
-  docker compose up -d --build
+  echo "[+] Construindo as imagens..."
+  docker compose build
+  prepare_database
+  echo "[+] Subindo stack Docker Compose..."
+  docker compose up -d --no-build
 fi
 
 # 4. Criar a conta administradora inicial (idempotente — nunca altera contas existentes)
@@ -268,4 +431,5 @@ create_initial_admin
 
 echo "[OK] Setup concluído. Status dos serviços:"
 docker compose ps
+report_origins
 report_admin

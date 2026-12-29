@@ -2,15 +2,22 @@ from contextlib import asynccontextmanager
 import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
-from sqlalchemy import text
-from app.api.v1 import admin, auth, logo, profile, projects, twofa
+from app.api.docs import add_docs_route, fastapi_options
+from app.api.v1 import admin, audit_events, auth, legal, logo, profile, projects, twofa
+from app.core.audit import get_audit_logger
+from app.core.audit_store import audit_store
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import engine
+from app.core.logs import configure_logging
+from app.core.migrations import ensure_schema_ready
 from app.core.origin import is_origin_allowed
+from app.models import audit_event as _audit_event_models  # noqa: F401
+from app.models import legal_settings as _legal_settings_models  # noqa: F401
 from app.models import project as _project_models  # noqa: F401
 from app.models import system_settings as _system_settings_models  # noqa: F401
 from app.models import user as _user_models  # noqa: F401
 
+configure_logging()
 logger = logging.getLogger("calceletrica.api")
 _CORS_ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE"
 _CORS_ALLOW_HEADERS = "Content-Type, X-CSRF-Token"
@@ -18,44 +25,28 @@ _CORS_ALLOW_HEADERS = "Content-Type, X-CSRF-Token"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.execute(
-            text("ALTER TABLE circuits ADD COLUMN IF NOT EXISTS exige_dr BOOLEAN NOT NULL DEFAULT TRUE;")
-        )
-        await conn.execute(
-            text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS distancia_entrada_m DOUBLE PRECISION NOT NULL DEFAULT 0.0;")
-        )
-        await conn.execute(
-            text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS cabo_entrada_mm2 DOUBLE PRECISION NULL;")
-        )
-        await conn.execute(
-            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS rt_nome VARCHAR(120) NULL;")
-        )
-        await conn.execute(
-            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS rt_registro VARCHAR(60) NULL;")
-        )
-        await conn.execute(
-            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS twofa_enabled BOOLEAN NOT NULL DEFAULT FALSE;")
-        )
-        await conn.execute(
-            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS twofa_totp_secret_enc TEXT NULL;")
-        )
-        await conn.execute(text("INSERT INTO system_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;"))
-    if settings.SMTP_HOST and not settings.APP_PUBLIC_URL:
+    # O esquema é criado e alterado somente pelo Alembic; aqui ele é apenas conferido
+    get_audit_logger()  # um AUDIT_LOG_FILE inválido aparece já no início do log
+    async with engine.connect() as conn:
+        await conn.run_sync(ensure_schema_ready)
+    if settings.SMTP_HOST and not settings.configured_public_url:
         logger.warning(
-            "SMTP ativo sem APP_PUBLIC_URL: links de redefinição usarão o Host da requisição, que pode ser forjado."
+            "SMTP ativo sem PUBLIC_APP_URL: links de redefinição usarão o Host da requisição, que pode ser forjado."
         )
-    yield
+    audit_store.start()
+    try:
+        yield
+    finally:
+        await audit_store.stop()
 
 
 app = FastAPI(
     title="CalcElétrica API",
-    docs_url="/docs" if settings.DEBUG else None,
-    redoc_url=None,
-    openapi_url="/openapi.json" if settings.DEBUG else None,
     lifespan=lifespan,
+    **fastapi_options(settings.ENABLE_API_DOCS),
 )
+if settings.ENABLE_API_DOCS:
+    add_docs_route(app)
 
 
 def _append_vary_origin(response) -> None:
@@ -114,6 +105,8 @@ app.include_router(logo.router)
 app.include_router(profile.router)
 app.include_router(twofa.router)
 app.include_router(admin.router)
+app.include_router(audit_events.router)
+app.include_router(legal.router)
 
 
 @app.get("/health")

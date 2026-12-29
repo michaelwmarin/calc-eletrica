@@ -192,7 +192,7 @@ export default function DashboardPage() {
 
   if (!user) {
     return (
-      <main className="min-h-screen">
+      <main className="flex-1">
         <AppHeader active="obras" isAdmin={false} />
         <p className="mx-auto max-w-[1400px] px-4 py-8 text-sm text-ink-3 sm:px-6">Carregando...</p>
       </main>
@@ -200,7 +200,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="min-h-screen">
+    <main className="flex-1">
       <AppHeader active="obras" userName={user.nome} isAdmin={user.is_admin} />
 
       <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6">

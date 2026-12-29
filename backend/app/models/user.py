@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
+from app.core.legal import VERSION_MAX
 
 
 class User(Base):
@@ -18,6 +19,9 @@ class User(Base):
     rt_registro: Mapped[str | None] = mapped_column(String(60), nullable=True)
     twofa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     twofa_totp_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Aceite dos termos no cadastro público. Nulos nas contas antigas e nas criadas pelo administrador
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    terms_version: Mapped[str | None] = mapped_column(String(VERSION_MAX), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

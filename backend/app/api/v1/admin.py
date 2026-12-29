@@ -1,8 +1,9 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,14 +16,24 @@ from app.core.origin import get_public_base_url
 from app.core.rate_limit import enforce_smtp_test_rate_limit
 from app.core.security import hash_password
 from app.models.project import Project
+from app.models.legal_settings import LegalSettings
 from app.models.system_settings import SystemSettings
 from app.models.user import User
-from app.schemas.auth import check_new_password
+from app.schemas.auth import check_new_password, clean_text
+from app.schemas.legal import LegalSaved, LegalSettingsResponse, LegalSettingsUpdate
 from app.schemas.system_settings import SystemSettingsResponse, SystemSettingsUpdate
+from app.services.accounts import EmailAlreadyRegisteredError, create_account
+from app.services.legal import effective_legal, get_legal_settings, legal_defaults
+from app.services.legal_preset import OPEN_SOURCE_PRESET
 from app.services.logo_storage import delete_user_logo
 from app.services.mailer import describe_smtp_error, send_email
 from app.services.password_reset import build_reset_link, create_reset_token, revoke_reset_token
-from app.services.system_settings import get_smtp_config, get_system_settings, smtp_source
+from app.services.system_settings import (
+    get_smtp_config,
+    get_system_settings,
+    public_registration_allowed,
+    smtp_source,
+)
 from app.services.twofa import clear_setup
 
 logger = logging.getLogger("calceletrica.api")
@@ -48,6 +59,33 @@ class AdminUserStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     is_active: bool
+
+
+class UserSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    q: str = Field(default="", max_length=120)
+    limit: int = Field(default=50, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+
+
+class AdminUserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    role: Literal["user", "admin"] = "user"
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return clean_text(value, 2, 120, "Nome")
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        return check_new_password(value, "A senha")
 
 
 class AdminSetPassword(BaseModel):
@@ -87,20 +125,47 @@ async def admin_stats(
     }
 
 
+def _user_summary(user: User, projects_count: int) -> AdminUserSummary:
+    return AdminUserSummary(
+        id=user.id,
+        name=user.nome,
+        email=user.email,
+        role=user.role,
+        is_active=user.is_active,
+        twofa_enabled=user.twofa_enabled,
+        projects_count=projects_count,
+        created_at=user.created_at,
+    )
+
+
 @router.get("/users", response_model=list[AdminUserSummary])
 async def list_users(
     request: Request,
-    q: str = Query(default="", max_length=120),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     admin: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    return await _list_users(UserSearch(limit=limit, offset=offset), request, admin, db)
+
+
+@router.post("/users/search", response_model=list[AdminUserSummary], dependencies=[Depends(enforce_csrf)])
+async def search_users(
+    payload: UserSearch,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """O termo vai no corpo: na URL, um e-mail ficaria nos logs de acesso e de erro de cada proxy."""
+    return await _list_users(payload, request, admin, db)
+
+
+async def _list_users(search: UserSearch, request: Request, admin: User, db: AsyncSession) -> list[AdminUserSummary]:
+    limit, offset, term = search.limit, search.offset, search.q.strip()
     projects_count = (
         select(func.count(Project.id)).where(Project.user_id == User.id).correlate(User).scalar_subquery()
     )
     stmt = select(User, projects_count).order_by(User.created_at.desc(), User.id).offset(offset).limit(limit)
-    term = q.strip()
     if term:
         stmt = stmt.where(
             or_(User.nome.icontains(term, autoescape=True), User.email.icontains(term, autoescape=True))
@@ -115,19 +180,7 @@ async def list_users(
         request=request,
         details={"limit": limit, "offset": offset, "filtered": bool(term), "returned": len(rows)},
     )
-    return [
-        AdminUserSummary(
-            id=user.id,
-            name=user.nome,
-            email=user.email,
-            role=user.role,
-            is_active=user.is_active,
-            twofa_enabled=user.twofa_enabled,
-            projects_count=count,
-            created_at=user.created_at,
-        )
-        for user, count in rows
-    ]
+    return [_user_summary(user, count) for user, count in rows]
 
 
 async def _get_target(db: AsyncSession, user_id: str) -> User:
@@ -153,9 +206,33 @@ def _audit_user_change(event: str, request: Request, admin: User, target: User, 
         request=request,
         resource_type="user",
         resource_id=target.id,
+        resource_label=target.email,
         details=details,
         level=logging.WARNING,
     )
+
+
+@router.post(
+    "/users",
+    response_model=AdminUserSummary,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(enforce_csrf)],
+)
+async def create_user(
+    payload: AdminUserCreate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Funciona também com o cadastro público desativado."""
+    try:
+        user = await create_account(
+            db, nome=payload.name, email=payload.email, password=payload.password, role=payload.role
+        )
+    except EmailAlreadyRegisteredError:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Já existe uma conta com este e-mail.") from None
+    _audit_user_change("admin.user_created", request, admin, user, {"role": user.role})
+    return _user_summary(user, 0)
 
 
 @router.post("/users/{user_id}/reset-password-link", dependencies=[Depends(enforce_csrf)])
@@ -281,6 +358,7 @@ async def delete_user(
         request=request,
         resource_type="user",
         resource_id=target.id,
+        resource_label=target.email,
         details={"deleted_projects": projects, "revoked_sessions": revoked},
         level=logging.WARNING,
     )
@@ -291,6 +369,8 @@ def _settings_response(row: SystemSettings) -> SystemSettingsResponse:
     result.has_smtp_password = bool(row.smtp_password_enc)
     result.has_twofa_api_token = bool(row.twofa_api_token_enc)
     result.smtp_source = smtp_source(row)
+    result.public_registration_effective = public_registration_allowed(row)
+    result.public_registration_default = settings.ALLOW_PUBLIC_REGISTRATION
     return result
 
 
@@ -304,6 +384,48 @@ def _check_consistency(row: SystemSettings) -> None:
         error = "Informe a URL e o token da API externa."
     if error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+
+
+def _legal_response(row: LegalSettings) -> LegalSettingsResponse:
+    return LegalSettingsResponse(
+        saved=LegalSaved.model_validate(row),
+        defaults=legal_defaults(),
+        updated_at=row.updated_at,
+        open_source_preset=OPEN_SOURCE_PRESET,
+    )
+
+
+@router.get("/settings/legal", response_model=LegalSettingsResponse)
+async def read_legal_settings(db: AsyncSession = Depends(get_db)):
+    return _legal_response(await get_legal_settings(db))
+
+
+@router.put("/settings/legal", response_model=LegalSettingsResponse, dependencies=[Depends(enforce_csrf)])
+async def update_legal_settings(
+    payload: LegalSettingsUpdate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    row = await get_legal_settings(db)
+    changed = [name for name, value in payload.model_dump().items() if getattr(row, name) != value]
+    if changed:
+        for name in changed:
+            setattr(row, name, getattr(payload, name))
+        row.updated_at = datetime.now(timezone.utc)
+        row.updated_by_user_id = admin.id
+        db.add(row)
+        await db.commit()
+        log_audit_event(
+            "admin.legal_updated",
+            actor_id=admin.id,
+            actor_email=admin.email,
+            request=request,
+            # Só os nomes dos campos: os textos e o contato não vão para a auditoria
+            details={"changed_fields": sorted(changed), "terms_version": effective_legal(row).version},
+            level=logging.WARNING,
+        )
+    return _legal_response(row)
 
 
 @router.get("/settings", response_model=SystemSettingsResponse)
@@ -348,6 +470,7 @@ async def update_settings(
             "changed_fields": sorted(changed),
             "twofa_enabled": row.twofa_enabled,
             "twofa_provider": row.twofa_provider,
+            "public_registration": public_registration_allowed(row),
         },
         level=logging.WARNING,
     )

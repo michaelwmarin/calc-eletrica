@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from app.cli import audit_to_container_log
 from app.core.audit import log_audit_event
+from app.core.audit_store import audit_store
 from app.core.database import AsyncSessionLocal, engine
 from app.core.security import hash_password
 from app.models import project as _project_models  # noqa: F401
@@ -39,7 +40,7 @@ async def create_initial_admin(db) -> tuple[str, str | None]:
     """Retorna (status, senha). A senha só existe quando a conta é criada."""
     if (await db.execute(select(User.id).where(User.role == "admin").limit(1))).scalar_one_or_none():
         return "exists", None
-    # O cadastro é público: promover uma conta existente daria acesso a quem registrou o e-mail antes.
+    # O cadastro pode ser público: promover uma conta existente daria acesso a quem registrou o e-mail antes.
     if (await db.execute(select(User.id).where(User.email == ADMIN_EMAIL))).scalar_one_or_none():
         return "email_taken", None
 
@@ -61,6 +62,7 @@ async def run() -> int:
     try:
         async with AsyncSessionLocal() as db:
             status, password = await create_initial_admin(db)
+        await audit_store.drain()
     finally:
         await engine.dispose()
     print(f"status={status}")

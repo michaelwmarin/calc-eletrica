@@ -1,0 +1,17 @@
+# Só regras que apontam erros prováveis. Ordem de imports e estilo ficam de fora para não alterar
+# arquivos sem outro motivo.
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B"]
+# B904: as respostas HTTP criadas em um except são propositais, e o erro original não interessa ao cliente
+ignore = ["B904"]
+
+[lint.flake8-bugbear]
+# O FastAPI declara dependências e parâmetros como valores padrão (B008)
+extend-immutable-calls = ["fastapi.Cookie", "fastapi.Depends", "fastapi.File", "fastapi.Header", "fastapi.Query"]
+
+[lint.per-file-ignores]
+# Fixtures importadas de outro arquivo e recebidas como parâmetro
+"tests/*" = ["F811"]

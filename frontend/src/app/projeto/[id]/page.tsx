@@ -421,7 +421,7 @@ function ProjectPageContent() {
   ];
 
   return (
-    <main className="min-h-screen">
+    <main className="flex-1">
       <AppHeader active="obras" />
 
       <div className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 sm:px-6">

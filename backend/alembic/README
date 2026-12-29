@@ -1,1 +1,9 @@
-Diretório reservado para migrações Alembic (PostgreSQL). O esquema atual é criado no startup, em app/main.py.
+Migrações do banco (PostgreSQL). Comandos, a partir de backend/:
+
+  alembic upgrade head                              aplica as migrações
+  alembic revision --autogenerate -m "descrição"    cria uma migração a partir dos modelos; revise o arquivo gerado
+  alembic check                                     acusa diferenças entre os modelos e o banco
+  python -m app.cli.migrate status                  mostra a situação do banco
+
+Não altere versions/0001_baseline.py: ela também é a referência para adotar bancos criados antes do Alembic.
+Um modelo em um módulo novo de app/models/ precisa ser importado em env.py.

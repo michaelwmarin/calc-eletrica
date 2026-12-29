@@ -1,7 +1,7 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool, computed_field, field_validator, model_validator
 
 
-def _clean_text(value: str, min_len: int, max_len: int, label: str) -> str:
+def clean_text(value: str, min_len: int, max_len: int, label: str) -> str:
     cleaned = value.strip()
     if any(ord(ch) < 32 for ch in cleaned):
         raise ValueError(f"{label} contém caracteres de controle inválidos.")
@@ -24,11 +24,20 @@ class RegisterRequest(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    # Omitido conta como recusa e recebe a mesma mensagem
+    accepted_terms: StrictBool = Field(default=False, validate_default=True)
+
+    @field_validator("accepted_terms")
+    @classmethod
+    def require_terms(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Para criar a conta, é preciso concordar com os Termos de Uso.")
+        return value
 
     @field_validator("nome")
     @classmethod
     def clean_nome(cls, value: str) -> str:
-        return _clean_text(value, 2, 120, "Nome")
+        return clean_text(value, 2, 120, "Nome")
 
     @field_validator("password")
     @classmethod
@@ -119,7 +128,7 @@ class ProfileNameUpdate(BaseModel):
     @field_validator("nome")
     @classmethod
     def clean_nome(cls, value: str) -> str:
-        return _clean_text(value, 2, 120, "Nome")
+        return clean_text(value, 2, 120, "Nome")
 
 
 class PasswordUpdate(BaseModel):

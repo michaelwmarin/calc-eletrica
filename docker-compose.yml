@@ -1,4 +1,12 @@
 # docker-compose.yml
+
+# Até 50 MB de logs por container. Só vale para containers criados depois da mudança.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   nginx:
     image: nginx:1.27-alpine
@@ -18,6 +26,7 @@ services:
       - public_net
       - internal_net
     restart: unless-stopped
+    logging: *default-logging
     read_only: true
     tmpfs:
       - /var/cache/nginx:mode=0755,size=64m
@@ -56,6 +65,7 @@ services:
     networks:
       - internal_net
     restart: unless-stopped
+    logging: *default-logging
     read_only: true
     tmpfs:
       - /tmp:mode=1777,size=64m
@@ -91,6 +101,7 @@ services:
     networks:
       - internal_net
     restart: unless-stopped
+    logging: *default-logging
     read_only: true
     tmpfs:
       - /tmp:mode=1777,size=64m
@@ -124,6 +135,7 @@ services:
     networks:
       - internal_net
     restart: unless-stopped
+    logging: *default-logging
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -159,6 +171,7 @@ services:
     networks:
       - internal_net
     restart: unless-stopped
+    logging: *default-logging
     read_only: true
     tmpfs:
       - /data:uid=999,gid=999,mode=0755,size=64m

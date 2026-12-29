@@ -24,6 +24,7 @@ from app.core.database import get_db
 from app.core.rate_limit import rate_limiter
 from app.core.security import hash_password, verify_password
 from app.main import app
+from app.models.legal_settings import LegalSettings
 from app.models.system_settings import default_settings
 from app.services import mailer, twofa
 from app.services.logo_storage import get_user_logo_path
@@ -77,9 +78,10 @@ class _Db:
     def __init__(self, users) -> None:
         self.users = users
         self.config = default_settings()
+        self.legal = LegalSettings(id=1)
 
-    async def get(self, _model, _id):
-        return self.config
+    async def get(self, model, _id):
+        return self.legal if model is LegalSettings else self.config
 
     async def execute(self, stmt):
         params = stmt.compile().params.values()
@@ -282,13 +284,24 @@ def test_teste_de_smtp_envia_ao_admin_e_explica_erros(ctx) -> None:
 
 def test_capabilities_publico_e_sem_dados_sensiveis(ctx) -> None:
     public = ctx.client()
-    assert public.get("/v1/auth/capabilities").json() == {"smtp_configured": False, "twofa_enabled": False}
+    legal = {"operator_name": "", "contact_email": "", "contact_url": "", "document": "", "version": settings.LEGAL_VERSION}
+    assert public.get("/v1/auth/capabilities").json() == {
+        "legal": legal,
+        "smtp_configured": False,
+        "twofa_enabled": False,
+        "public_registration_enabled": False,
+    }
 
     ctx.db.config.smtp_host = "smtp.exemplo.com"
     assert public.get("/v1/auth/capabilities").json()["smtp_configured"] is False  # falta o remetente
     ctx.db.config.smtp_from = "calc@exemplo.com"
     ctx.db.config.twofa_enabled = True
-    assert public.get("/v1/auth/capabilities").json() == {"smtp_configured": True, "twofa_enabled": True}
+    assert public.get("/v1/auth/capabilities").json() == {
+        "legal": legal,
+        "smtp_configured": True,
+        "twofa_enabled": True,
+        "public_registration_enabled": False,
+    }
 
     ctx.db.config = default_settings()
     ctx.monkeypatch.setattr(settings, "SMTP_HOST", "smtp.env.com")
@@ -327,7 +340,7 @@ def test_listagem_busca_e_nao_vaza_segredos(ctx) -> None:
     assert all(set(u) == fields for u in resp.json())
     assert "argon2" not in resp.text and "segredo-cifrado" not in resp.text
 
-    (ana,) = chefe.get("/v1/admin/users", params={"q": " ANA@ "}).json()
+    (ana,) = chefe.post("/v1/admin/users/search", json={"q": " ANA@ "}).json()
     assert (ana["name"], ana["twofa_enabled"], ana["projects_count"]) == ("Ana", True, 2)
     assert "ANA@" not in ctx.logs.getvalue()
 

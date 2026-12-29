@@ -48,7 +48,7 @@ async def send_reset_link(redis: Any, smtp: SmtpConfig, user_id: str, email: str
     """Roda em segundo plano: falhas vão para o log, sem token nem e-mail."""
     try:
         if not base_url:
-            logger.error("Link não enviado: defina APP_PUBLIC_URL.")
+            logger.error("Link não enviado: defina PUBLIC_APP_URL.")
             return
         raw_token = await create_reset_token(redis, user_id)
         await send_email(

@@ -187,7 +187,7 @@ export default function PerfilPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen">
+      <main className="flex-1">
         <AppHeader active="conta" isAdmin={false} />
         <p className="mx-auto max-w-[1400px] px-4 py-8 text-sm text-ink-3 sm:px-6">Carregando...</p>
       </main>
@@ -195,7 +195,7 @@ export default function PerfilPage() {
   }
 
   return (
-    <main className="min-h-screen">
+    <main className="flex-1">
       <AppHeader active="conta" userName={user?.nome} isAdmin={user?.is_admin ?? false} />
 
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">

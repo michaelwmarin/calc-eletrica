@@ -4,12 +4,14 @@ import hashlib
 import json
 import logging
 import os
+from collections.abc import Callable
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
 AUDIT_LOGGER_NAME = "calceletrica.audit"
+_logger = logging.getLogger("calceletrica.api")
 
 _SENSITIVE_EXACT = {
     "password",
@@ -66,12 +68,21 @@ class _JsonAuditFormatter(logging.Formatter):
         if not isinstance(payload, dict):
             payload = {"event": "log", "message": record.getMessage()}
         entry = {
-            "ts": datetime.now(timezone.utc).isoformat(),
+            "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
             **payload,
         }
         return json.dumps(entry, ensure_ascii=False, default=str)
+
+
+# Recebe cada evento já sanitizado, o e-mail do autor e o nome do recurso. Definido por core/audit_store.py
+_sink: Callable[[dict[str, Any], str | None, str | None], None] | None = None
+
+
+def set_audit_sink(sink: Callable[[dict[str, Any], str | None, str | None], None]) -> None:
+    global _sink
+    _sink = sink
 
 
 def get_audit_logger() -> logging.Logger:
@@ -92,15 +103,24 @@ def get_audit_logger() -> logging.Logger:
     log_file = os.getenv("AUDIT_LOG_FILE", "").strip()
     if log_file:
         path = Path(log_file)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        file_handler = RotatingFileHandler(
-            path,
-            maxBytes=10 * 1024 * 1024,
-            backupCount=5,
-            encoding="utf-8",
-        )
-        file_handler.setFormatter(formatter)
-        logger.addHandler(file_handler)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            file_handler = RotatingFileHandler(
+                path,
+                maxBytes=10 * 1024 * 1024,
+                backupCount=5,
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            # O arquivo é opcional: um caminho sem permissão não pode derrubar o login nem as ações auditadas
+            _logger.error(
+                "AUDIT_LOG_FILE não pode ser gravado (%s em %s). A auditoria continua somente no log do container.",
+                type(exc).__name__,
+                log_file,
+            )
+        else:
+            file_handler.setFormatter(formatter)
+            logger.addHandler(file_handler)
 
     return logger
 
@@ -146,10 +166,12 @@ def log_audit_event(
     actor_email: str | None = None,
     resource_type: str | None = None,
     resource_id: str | int | None = None,
+    resource_label: str | None = None,
     request: Any = None,
     details: dict[str, Any] | None = None,
     level: int = logging.INFO,
 ) -> dict[str, Any]:
+    """`resource_label` é um nome para a tela de auditoria: vai para o banco, e não para o log."""
     mask_email = os.getenv("AUDIT_MASK_EMAIL", "true").lower() in ("1", "true", "yes")
     meta = extract_request_meta(request)
 
@@ -167,4 +189,6 @@ def log_audit_event(
         payload["actor_email"] = actor_email.strip().lower()
 
     get_audit_logger().log(level, event, extra={"audit_payload": payload})
+    if _sink is not None:
+        _sink(payload, actor_email, resource_label)
     return payload

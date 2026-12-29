@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from app.api import deps
 from app.api.v1 import auth
 from app.core.audit import AUDIT_LOGGER_NAME, _JsonAuditFormatter
-from app.core.config import Settings, settings
+from app.core.config import DEFAULT_PUBLIC_URL, Settings, settings
 from app.core.database import get_db
 from app.core.rate_limit import rate_limiter
 from app.core.security import hash_password, verify_password
@@ -94,7 +94,7 @@ def ctx(monkeypatch):
     monkeypatch.setattr(password_reset, "send_email", fake_send)
     monkeypatch.setattr(settings, "SMTP_HOST", "smtp.exemplo.com")
     monkeypatch.setattr(settings, "SMTP_FROM", "calc@exemplo.com")
-    monkeypatch.setattr(settings, "APP_PUBLIC_URL", "")
+    monkeypatch.setattr(settings, "PUBLIC_APP_URL", DEFAULT_PUBLIC_URL)
 
     logs = io.StringIO()
     handler = logging.StreamHandler(logs)
@@ -225,7 +225,7 @@ def test_origem_externa_bloqueada_e_url_publica_prevalece(ctx, monkeypatch) -> N
     assert _reset(ctx, "x", Origin="https://atacante.exemplo.net").status_code == 403
     assert not ctx.sent
 
-    monkeypatch.setattr(settings, "APP_PUBLIC_URL", "https://oficial.exemplo.com")
+    monkeypatch.setattr(settings, "PUBLIC_APP_URL", "https://oficial.exemplo.com")
     _forgot(ctx, **{"X-Forwarded-Host": "atacante.exemplo.net"})
     assert "https://oficial.exemplo.com/redefinir-senha?token=" in ctx.sent[0][1]
     assert "atacante" not in ctx.sent[0][1]

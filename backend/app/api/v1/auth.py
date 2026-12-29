@@ -48,8 +48,15 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services import twofa
+from app.services.accounts import EmailAlreadyRegisteredError, create_account
 from app.services.password_reset import consume_reset_token, send_reset_link
-from app.services.system_settings import get_smtp_config, get_system_settings, smtp_source
+from app.services.legal import effective_legal, get_legal_settings
+from app.services.system_settings import (
+    get_smtp_config,
+    get_system_settings,
+    public_registration_allowed,
+    smtp_source,
+)
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 SESSION_TTL_SECONDS = 60 * 60 * 8
@@ -64,10 +71,36 @@ SMTP_UNAVAILABLE_MESSAGE = (
 @router.get("/capabilities")
 async def capabilities(db: AsyncSession = Depends(get_db)):
     config = await get_system_settings(db)
-    return {"smtp_configured": smtp_source(config) is not None, "twofa_enabled": config.twofa_enabled}
+    return {
+        "smtp_configured": smtp_source(config) is not None,
+        "twofa_enabled": config.twofa_enabled,
+        "public_registration_enabled": public_registration_allowed(config),
+        "legal": effective_legal(await get_legal_settings(db)).model_dump(),
+    }
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+async def require_public_registration(request: Request, db: AsyncSession = Depends(get_db)) -> None:
+    """Consultado a cada pedido: fechar o cadastro no painel vale na hora."""
+    if not public_registration_allowed(await get_system_settings(db)):
+        log_audit_event(
+            "auth.register",
+            outcome="blocked",
+            request=request,
+            details={"reason": "registration_disabled"},
+            level=logging.WARNING,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="O cadastro público está desativado. Solicite acesso ao administrador.",
+        )
+
+
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_public_registration)],
+)
 async def register(
     payload: RegisterRequest,
     request: Request,
@@ -76,8 +109,12 @@ async def register(
     email_norm = payload.email.strip().lower()
     await enforce_register_rate_limit(request, email=email_norm)
 
-    exists = await db.execute(select(User).where(User.email == email_norm))
-    if exists.scalar_one_or_none():
+    try:
+        terms_version = effective_legal(await get_legal_settings(db)).version
+        user = await create_account(
+            db, nome=payload.nome, email=email_norm, password=payload.password, terms_version=terms_version
+        )
+    except EmailAlreadyRegisteredError:
         log_audit_event(
             "auth.register",
             outcome="failure",
@@ -88,22 +125,13 @@ async def register(
         )
         raise HTTPException(status_code=409, detail="E-mail já cadastrado.")
 
-    user = User(
-        nome=payload.nome.strip(),
-        email=email_norm,
-        password_hash=hash_password(payload.password),
-        role="user",
-    )
-    db.add(user)
-    await db.commit()
-    await db.refresh(user)
-
     log_audit_event(
         "auth.register",
         outcome="success",
         actor_id=user.id,
         actor_email=user.email,
         request=request,
+        details={"terms_version": terms_version},
     )
     return user
 

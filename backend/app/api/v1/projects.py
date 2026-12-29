@@ -184,6 +184,7 @@ async def create_project_from_template(
         request=request,
         resource_type="project",
         resource_id=created.id,
+        resource_label=created.nome_obra,
         details={
             "template_key": template_key,
             "circuit_count": len(tpl["circuits"]),
@@ -231,6 +232,7 @@ async def delete_project(
         request=request,
         resource_type="project",
         resource_id=project_id,
+        resource_label=project.nome_obra,
     )
 
 
@@ -505,6 +507,7 @@ async def _build_pdf_response(
         request=request,
         resource_type="project",
         resource_id=project.id,
+        resource_label=project.nome_obra,
         details={
             "has_logo": bool(logo_path),
             "has_cliente": bool(cliente),

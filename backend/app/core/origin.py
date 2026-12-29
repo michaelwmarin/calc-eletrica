@@ -62,7 +62,7 @@ def get_expected_same_origin(request: Request) -> str | None:
 
 
 def is_origin_allowed(request: Request, origin: str | None) -> bool:
-    """Permite origens explicitamente configuradas em ALLOWED_ORIGINS ou mesma origem via proxy."""
+    """Permite origens explicitamente configuradas em CORS_ORIGINS ou mesma origem via proxy."""
     norm_origin = normalize_origin(origin)
     if not norm_origin:
         return False
@@ -83,7 +83,8 @@ def is_origin_allowed(request: Request, origin: str | None) -> bool:
 def get_public_base_url(request: Request, configured: str = "") -> str | None:
     """Endereço base para links enviados por e-mail.
 
-    Usa o endereço salvo no painel e, depois, o do .env. Sem APP_PUBLIC_URL, o endereço vem do Host da requisição, que o cliente controla:
-    defina APP_PUBLIC_URL sempre que o SMTP estiver ativo.
+    Usa o endereço salvo no painel e, depois, o do .env. Sem PUBLIC_APP_URL, ou com o padrão
+    https://localhost, o endereço vem do Host da requisição, que o cliente controla:
+    defina PUBLIC_APP_URL sempre que o SMTP estiver ativo.
     """
-    return configured or settings.APP_PUBLIC_URL or get_expected_same_origin(request)
+    return configured or settings.configured_public_url or get_expected_same_origin(request)

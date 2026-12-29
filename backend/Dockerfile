@@ -13,11 +13,13 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade "pip>=26.2.0" \
     && pip install --no-cache-dir -r requirements.txt
 
+COPY --chown=appuser:appuser alembic.ini ./
+COPY --chown=appuser:appuser alembic ./alembic
 COPY --chown=appuser:appuser app ./app
 
-RUN mkdir -p /app/data/logos \
+RUN mkdir -p /app/data/logos /app/data/audit \
     && chown -R appuser:appuser /app/data \
-    && chmod 700 /app/data/logos
+    && chmod 700 /app/data/logos /app/data/audit
 
 USER appuser
 

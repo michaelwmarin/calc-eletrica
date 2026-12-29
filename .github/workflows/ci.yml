@@ -1,10 +1,13 @@
 name: CI CalcElétrica
 
+# Em push na main e em tags, quem chama este workflow é o docker-publish.yml
 on:
-  push:
-    branches: ["main"]
   pull_request:
     branches: ["main"]
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   frontend:
@@ -26,27 +29,43 @@ jobs:
       - run: npm run build
 
   backend:
-    name: Backend (pytest)
+    name: Backend (ruff e pytest)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
     env:
       PYTHONPATH: .
+      # Sem ela, os testes de migração e de auditoria com banco seriam ignorados
+      TEST_POSTGRES_URL: postgresql+asyncpg://postgres:descartavel@localhost:5432/postgres
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: descartavel
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements*.txt
       - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt pytest httpx
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: ruff check .
       - run: pytest -v
 
   docker-build:
     name: Docker Build (backend e frontend)
     runs-on: ubuntu-latest
+    # Na publicação, o docker-publish.yml já constrói as imagens
+    if: github.event_name == 'pull_request'
     needs: [frontend, backend]
     steps:
       - uses: actions/checkout@v4

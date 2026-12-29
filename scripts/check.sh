@@ -11,8 +11,11 @@ docker run --rm -e HOME=/tmp calc-eletrica-frontend:check sh -c '
   npx tsc --noEmit --incremental false
 '
 
-echo "=== [2/3] Backend pytest ==="
-docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test python -m pytest -v
+echo "=== [2/3] Backend ruff + pytest ==="
+docker run --rm -v "$(pwd)/backend:/app" calc-eletrica-backend:test sh -c '
+  ruff check --no-cache . &&
+  python -m pytest -v
+'
 
 if [[ "${1:-}" != "--fast" ]]; then
   echo "=== [3/3] Docker Compose Build ==="

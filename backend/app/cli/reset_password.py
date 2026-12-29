@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.api.deps import redis_client, revoke_other_user_sessions
 from app.cli import audit_to_container_log
 from app.core.audit import log_audit_event
+from app.core.audit_store import audit_store
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.core.security import hash_password
@@ -56,7 +57,7 @@ async def run(email: str, base_url: str, set_password: bool, disable_2fa: bool) 
                 return 0
 
             if new_password is None:
-                base_url = base_url or (await get_system_settings(db)).app_public_url or settings.APP_PUBLIC_URL
+                base_url = base_url or (await get_system_settings(db)).app_public_url or settings.configured_public_url
                 if not base_url:
                     print("Erro: informe o endereço do sistema ou defina o endereço público no painel.", file=sys.stderr)
                     return 1
@@ -80,6 +81,7 @@ async def run(email: str, base_url: str, set_password: bool, disable_2fa: bool) 
             print("Senha redefinida. As sessões abertas dessa conta foram encerradas.")
             return 0
     finally:
+        await audit_store.drain()
         await redis_client.aclose()
         await engine.dispose()
 

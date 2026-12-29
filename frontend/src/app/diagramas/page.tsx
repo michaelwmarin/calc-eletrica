@@ -34,7 +34,7 @@ export default function DiagramasPage() {
   }, [selectedCategory, search]);
 
   return (
-    <main className="min-h-screen">
+    <main className="flex-1">
       <div className="no-print">
         <AppHeader active="diagramas" />
       </div>

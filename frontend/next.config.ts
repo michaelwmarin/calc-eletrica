@@ -22,6 +22,17 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: false,
   },
+  // Endereço anterior da tela de cadastro
+  async redirects() {
+    return [
+      {
+        source: "/login",
+        has: [{ type: "query", key: "mode", value: "register" }],
+        destination: "/cadastro",
+        permanent: false,
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

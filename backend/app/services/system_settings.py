@@ -21,6 +21,13 @@ async def get_system_settings(db: AsyncSession) -> SystemSettings:
     return await db.get(SystemSettings, SETTINGS_ID) or default_settings()
 
 
+def public_registration_allowed(row: SystemSettings) -> bool:
+    """A escolha do painel ou, se não houver nenhuma, o .env."""
+    if row.public_registration_enabled is None:
+        return settings.ALLOW_PUBLIC_REGISTRATION
+    return row.public_registration_enabled
+
+
 def smtp_source(row: SystemSettings) -> str | None:
     """O bloco de SMTP vem inteiro do banco ou inteiro do .env, para não misturar credenciais de servidores."""
     if row.smtp_host:

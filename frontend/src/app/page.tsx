@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, Calculator, FileText, FolderOpen, Gauge, ListChecks, Scale, SquareFunction, type LucideIcon } from "lucide-react";
+import { Calculator, FileText, Gauge, ListChecks, Scale, SquareFunction, type LucideIcon } from "lucide-react";
 import { FasesBadge, TipoBadge } from "@/components/badges";
 import { Brand } from "@/components/Brand";
+import { LandingActions } from "@/components/LandingActions";
 import { fmtNum } from "@/lib/format";
 
 // Resultado do cálculo da obra-modelo "casa-3q" (backend/app/services/project_templates.py)
@@ -59,7 +60,7 @@ const RECURSOS: { icone: LucideIcon; titulo: string; texto: string }[] = [
 
 export default function LandingPage() {
   return (
-    <main className="flex min-h-screen flex-col">
+    <main className="flex flex-1 flex-col">
       <header className="sticky top-0 z-30 border-b border-line bg-white">
         <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 text-[13px] sm:px-6">
           <Brand />
@@ -84,16 +85,7 @@ export default function LandingPage() {
               Cadastre os circuitos da obra e obtenha o quadro de cargas, a proteção geral, a lista de materiais e o
               memorial de cálculo conforme a ABNT NBR 5410.
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/login?mode=register" className="btn btn-primary btn-lg">
-                Criar conta
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-              <Link href="/dashboard" className="btn btn-lg">
-                <FolderOpen size={16} aria-hidden="true" />
-                Abrir minhas obras
-              </Link>
-            </div>
+            <LandingActions />
           </div>
 
           <figure className="min-w-0">
@@ -166,15 +158,6 @@ export default function LandingPage() {
           Os resultados não substituem a verificação do projeto por profissional habilitado nem a emissão de ART ou TRT.
         </p>
       </section>
-
-      <footer className="border-t border-line bg-white">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap justify-between gap-3 px-4 py-5 text-xs text-ink-3 sm:px-6">
-          <span>CalcElétrica</span>
-          <Link href="/diagramas" className="hover:text-ink">
-            Diagramas de ligação
-          </Link>
-        </div>
-      </footer>
     </main>
   );
 }

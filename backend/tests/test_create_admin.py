@@ -80,4 +80,4 @@ def test_senha_gerada_e_forte_e_aceita_pela_politica() -> None:
         assert len(password) == 16
         for chars in (string.ascii_lowercase, string.ascii_uppercase, string.digits, string.punctuation):
             assert any(ch in chars for ch in password)
-        RegisterRequest(nome="Administrador", email=create_admin.ADMIN_EMAIL, password=password)
+        RegisterRequest(nome="Administrador", email=create_admin.ADMIN_EMAIL, password=password, accepted_terms=True)

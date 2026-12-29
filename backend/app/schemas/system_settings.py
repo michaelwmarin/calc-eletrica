@@ -2,7 +2,7 @@ import re
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.core.config import is_email_sender, normalize_public_url, settings
 
@@ -26,6 +26,8 @@ class SystemSettingsUpdate(BaseModel):
     twofa_api_url: str = Field(default="", max_length=500)
     twofa_api_token: str = Field(default="", max_length=2000)
     twofa_enforce_admin: bool = False
+    # Nulo volta ao valor do .env
+    public_registration_enabled: StrictBool | None = None
 
     @field_validator("smtp_user", "smtp_password", "smtp_from", "twofa_api_token", "twofa_api_url")
     @classmethod
@@ -80,6 +82,10 @@ class SystemSettingsResponse(BaseModel):
     twofa_provider: str
     twofa_api_url: str
     twofa_enforce_admin: bool
+    public_registration_enabled: bool | None
+    # Valor em vigor e valor do .env
+    public_registration_effective: bool = False
+    public_registration_default: bool = False
     has_smtp_password: bool = False
     has_twofa_api_token: bool = False
     # Origem do SMTP em uso: "database", "env" ou nenhuma

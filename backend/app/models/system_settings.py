@@ -26,6 +26,8 @@ class SystemSettings(Base):
     twofa_api_url: Mapped[str] = mapped_column(String(500), nullable=False, server_default="")
     twofa_api_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
     twofa_enforce_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+    # Nulo: vale o ALLOW_PUBLIC_REGISTRATION do .env
+    public_registration_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, onupdate=lambda: datetime.now(timezone.utc)
     )

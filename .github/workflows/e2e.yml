@@ -1,0 +1,28 @@
+name: Testes de interface (E2E)
+
+# Não condiciona a publicação das imagens, que depende apenas do ci.yml
+on:
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: ./scripts/check-e2e.sh
+
+      # As contas e as senhas dos traces são geradas na execução e deixam de existir com ela
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-test-results
+          path: e2e/test-results/
+          retention-days: 7

@@ -1,0 +1,6 @@
+# Opcional: uso atrás de um proxy central que já atende as portas 80 e 443.
+# O Nginx deste projeto deixa de subir por padrão; o proxy central acessa o frontend e o backend.
+# Ative no .env, mantendo os demais arquivos da lista: COMPOSE_FILE=docker-compose.yml:docker-compose.hub.yml
+services:
+  nginx:
+    profiles: ["standalone"]

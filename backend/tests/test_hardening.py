@@ -191,16 +191,17 @@ def test_pydantic_bloqueia_mass_assignment_e_valores_invalidos() -> None:
             nome="Atacante",
             email="atacante@exemplo.com",
             password="SenhaForte123",
+            accepted_terms=True,
             role="admin",  # type: ignore[call-arg]
         )
 
     # Nome composto apenas por espaços deve falhar
     with pytest.raises(ValidationError):
-        RegisterRequest(nome="   ", email="user@exemplo.com", password="SenhaForte123")
+        RegisterRequest(nome="   ", email="user@exemplo.com", password="SenhaForte123", accepted_terms=True)
 
     # Senha composta apenas por espaços deve falhar
     with pytest.raises(ValidationError):
-        RegisterRequest(nome="Usuario", email="user@exemplo.com", password="        ")
+        RegisterRequest(nome="Usuario", email="user@exemplo.com", password="        ", accepted_terms=True)
 
     # NaN / Inf devem falhar em campos numéricos
     with pytest.raises(ValidationError):
@@ -294,9 +295,9 @@ def test_rate_limit_upload_e_pdf_bloqueiam_com_429(monkeypatch: pytest.MonkeyPat
 def test_config_permite_allowed_origins_vazio_em_producao_com_same_origin() -> None:
     prod_same_origin = Settings(**{**_base_prod_env(), "ALLOWED_ORIGINS": "", "ALLOW_SAME_ORIGIN": "true"})
     assert prod_same_origin.ALLOW_SAME_ORIGIN is True
-    assert prod_same_origin.cors_origins == []
+    assert prod_same_origin.cors_origins == ["https://localhost"]
 
-    # Sem ALLOWED_ORIGINS e sem ALLOW_SAME_ORIGIN deve falhar rápido
+    # Sem CORS_ORIGINS, sem ALLOWED_ORIGINS e sem ALLOW_SAME_ORIGIN deve falhar rápido
     with pytest.raises(ValidationError):
         Settings(**{**_base_prod_env(), "ALLOWED_ORIGINS": "", "ALLOW_SAME_ORIGIN": "false"})
 
@@ -406,7 +407,7 @@ def test_same_origin_automatico_permite_mesma_origem_e_bloqueia_origem_externa()
         assert resp_preflight_ext.status_code == 400
         assert "access-control-allow-origin" not in resp_preflight_ext.headers
 
-        # 5. Domínio extra configurado em ALLOWED_ORIGINS continua permitido
+        # 5. Domínio extra configurado em CORS_ORIGINS continua permitido
         resp_extra = client.post(
             "/v1/projects/sugerir-comodo",
             json={"area_m2": 12, "perimetro_m": 14, "ambiente": "seco"},
